@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, Product } from "@prisma/client";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createOrder } from "@/lib/data/orders";
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     const stripe = new Stripe(stripeSecret, { apiVersion: STRIPE_API_VERSION });
     const uniqueProductIds = Array.from(new Set(normalizedItems.map((item) => item.productId)));
 
-    const dbProducts = await prisma.product.findMany({
+    const dbProducts: (Product & { images: { url: string }[] })[] = await prisma.product.findMany({
       where: { id: { in: uniqueProductIds } },
       include: { images: true },
     });

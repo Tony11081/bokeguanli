@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# UOOTD Luxury Commerce (Next.js + Prisma + Stripe)
 
-## Getting Started
+## Tech stack
+- Next.js App Router (TypeScript, Tailwind v4)
+- Prisma + PostgreSQL
+- Zustand for client state (bag + checkout)
+- Stripe Checkout (PayPal later)
+- Invoice/Pay link mode (default) with hosted PayPal/Stripe links
 
-First, run the development server:
+## Environment
+Copy `.env.example` to `.env` and fill:
+- `DATABASE_URL`
+- `NEXTAUTH_URL`, `NEXTAUTH_SECRET`
+- `NEXT_PUBLIC_SITE_URL` (e.g., `https://yourdomain.com`)
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
+- `PAYMENT_MODE` (`invoice` default, set to `stripe` to enable Stripe checkout UI)
+- `NEXT_PUBLIC_PAYMENT_MODE` (same as above for client toggles)
+- Optional: `ADMIN_PAYMENT_LINK_TOKEN` to allow setting hosted payment links via API
+- SMTP (for request and payment-link emails): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SUPPORT_EMAIL`
+- Optional: Google/Email auth, S3 storage, PayPal keys
 
+## Setup and scripts
 ```bash
+npm install
+# Stop any running dev server before generating Prisma client
+npx prisma generate
+npx prisma db push           # or prisma migrate deploy in production
+npm run db:seed              # demo data
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+Build/start and checks:
+```bash
+npm run lint
+npm run typecheck
+npm run build
+npm run start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Stripe (production-ready)
+- Checkout session uses DB prices only; metadata carries the order number.
+- Webhook: `POST /api/stripe/webhook` (raw body, signature verified, idempotent on `stripeSessionId`).
+- Success page resolves the real order by `session_id` or order number/email. Mocks are disabled in production.
+- In production, missing Stripe keys/DB returns clear errors instead of mocks.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Test the webhook locally
+```bash
+stripe listen --forward-to localhost:3000/api/stripe/webhook
+# In another shell, run the app and create a checkout through the UI
+# or trigger a test event:
+stripe trigger checkout.session.completed
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Database
+- Schema: `prisma/schema.prisma` (includes `stripeSessionId` on orders).
+- Use `prisma db push` for local dev; use migrations for deployment.
+- Seed script: `npm run db:seed`.
 
-## Learn More
+## QA checklist
+1) Home → Search → PDP → Add to bag → Bag
+2) Checkout: Address → Shipping → Payment (Stripe Checkout) → Success
+3) Track order with the order number/email just used
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Tests
+- `npm run lint`
+- `npm run typecheck`
+- (Add Playwright for the QA flow as needed)

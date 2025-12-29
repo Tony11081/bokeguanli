@@ -1,0 +1,8 @@
+import NextAuth from "next-auth/next";
+import { authOptions } from "@/lib/auth/options";
+
+// Casting options to satisfy typing until NextAuth 5 lands in this codebase.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const handler = NextAuth(authOptions as any);
+
+export { handler as GET, handler as POST };

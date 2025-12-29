@@ -13,6 +13,7 @@ import {
   logApiWarning,
   maskEmail,
 } from "@/lib/utils/api";
+import { applyDiscount, getActiveDiscounts, resolveDiscountPercent } from "@/lib/utils/discounts";
 
 type RequestBody = {
   items: Array<{ productId: string; quantity: number }>;
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
       where: { id: { in: uniqueProductIds } },
       include: { images: true },
     });
+    const discounts = await getActiveDiscounts();
 
     if (dbProducts.length !== uniqueProductIds.length) {
       logApiWarning(ctx, 400, { reason: "product_unavailable", count: dbProducts.length });
@@ -67,7 +69,9 @@ export async function POST(request: Request) {
     const subtotal = body.items.reduce((sum, item) => {
       const product = dbProducts.find((p) => p.id === item.productId);
       if (!product) return sum;
-      return sum + Number(product.price) * (item.quantity || 1);
+      const discountPercent = resolveDiscountPercent(product.id, product.categoryId, discounts);
+      const unitPrice = applyDiscount(Number(product.price), discountPercent);
+      return sum + unitPrice * (item.quantity || 1);
     }, 0);
 
     const orderNumber = generateRequestNumber();
@@ -92,10 +96,12 @@ export async function POST(request: Request) {
       billingAddress: addressJson,
       items: body.items.map((item) => {
         const product = dbProducts.find((p) => p.id === item.productId)!;
+        const discountPercent = resolveDiscountPercent(product.id, product.categoryId, discounts);
+        const unitPrice = applyDiscount(Number(product.price), discountPercent);
         return {
           productId: product.id,
           qty: item.quantity || 1,
-          price: Number(product.price),
+          price: unitPrice,
           currency: product.currency,
           titleSnapshot: product.titleEn,
         };

@@ -1,0 +1,160 @@
+import { OrderStatus, Prisma, TrackingStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
+import { getAdminSession } from "@/lib/auth/admin";
+
+type UpdateInput = {
+  status?: OrderStatus;
+  trackingNumber?: string;
+  carrier?: string;
+  paymentLinkUrl?: string | null;
+  paypalInvoiceUrl?: string | null;
+  note?: string;
+};
+
+const statusMessages: Record<OrderStatus, string> = {
+  PENDING: "Order pending",
+  CONFIRMED: "Payment confirmed",
+  AWAITING_PAYMENT_LINK: "Request received",
+  PROCESSING: "Order processing",
+  SHIPPED: "Order shipped",
+  DELIVERED: "Order delivered",
+  CANCELED: "Order canceled",
+  RETURNED: "Order returned",
+};
+
+function normalizeHistory(history: unknown) {
+  return Array.isArray(history) ? history : [];
+}
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const ctx = createApiContext(request);
+  const session = await getAdminSession();
+  if (!session) {
+    logApiWarning(ctx, 401, { authorized: false });
+    return jsonError("Unauthorized", 401, ctx, { code: "UNAUTHORIZED" });
+  }
+
+  const { id } = await params;
+
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: {
+          include: { product: { include: { images: { orderBy: { sortOrder: "asc" } } } } },
+        },
+        shipments: true,
+      },
+    });
+    if (!order) {
+      logApiWarning(ctx, 404, { id });
+      return jsonError("Order not found", 404, ctx, { code: "ORDER_NOT_FOUND" });
+    }
+    logApiSuccess(ctx, 200, { orderId: order.id });
+    return jsonOk({ order }, ctx);
+  } catch (error) {
+    logApiError(ctx, 500, error, { id });
+    return jsonError("Unable to load order", 500, ctx, { code: "ORDER_FETCH_FAILED" });
+  }
+}
+
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const ctx = createApiContext(request);
+  const session = await getAdminSession();
+  if (!session) {
+    logApiWarning(ctx, 401, { authorized: false });
+    return jsonError("Unauthorized", 401, ctx, { code: "UNAUTHORIZED" });
+  }
+
+  let body: UpdateInput;
+  try {
+    body = (await request.json()) as UpdateInput;
+  } catch {
+    logApiWarning(ctx, 400, { reason: "invalid_json" });
+    return jsonError("Invalid request body", 400, ctx, { code: "INVALID_BODY" });
+  }
+
+  const { id } = await params;
+
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id },
+      include: { shipments: true },
+    });
+    if (!order) {
+      logApiWarning(ctx, 404, { id });
+      return jsonError("Order not found", 404, ctx, { code: "ORDER_NOT_FOUND" });
+    }
+
+    const shipment = order.shipments[0];
+    const history = normalizeHistory(shipment?.statusHistory);
+    const updatedHistory = [...history];
+    if (body.status) {
+      updatedHistory.push({
+        timestamp: new Date().toISOString(),
+        status: body.status,
+        message: statusMessages[body.status] ?? "Status updated",
+      });
+    }
+    if (body.note) {
+      updatedHistory.push({
+        timestamp: new Date().toISOString(),
+        status: "NOTE",
+        message: body.note,
+      });
+    }
+
+    const updateData: Prisma.OrderUpdateInput = {
+      status: body.status ?? order.status,
+      paymentLinkUrl: body.paymentLinkUrl ?? order.paymentLinkUrl,
+      paypalInvoiceUrl: body.paypalInvoiceUrl ?? order.paypalInvoiceUrl,
+    };
+
+    const nextTrackingStatus =
+      body.status === "DELIVERED"
+        ? TrackingStatus.DELIVERED
+        : body.status === "SHIPPED"
+          ? TrackingStatus.IN_TRANSIT
+          : shipment?.status ?? TrackingStatus.LABEL_CREATED;
+
+    const shipmentUpdate =
+      body.trackingNumber || body.carrier || body.status || body.note
+        ? shipment
+          ? {
+              update: {
+                where: { id: shipment.id },
+                data: {
+                  trackingNumber: body.trackingNumber ?? shipment.trackingNumber,
+                  carrier: body.carrier ?? shipment.carrier,
+                  status: nextTrackingStatus,
+                  statusHistory: updatedHistory,
+                },
+              },
+            }
+          : {
+              create: {
+                trackingNumber: body.trackingNumber ?? null,
+                carrier: body.carrier ?? null,
+                status: nextTrackingStatus,
+                statusHistory: updatedHistory,
+              },
+            }
+        : undefined;
+
+    const updated = await prisma.order.update({
+      where: { id },
+      data: {
+        ...updateData,
+        shipments: shipmentUpdate,
+      },
+      include: { items: true, shipments: true },
+    });
+
+    logApiSuccess(ctx, 200, { orderId: updated.id });
+    return jsonOk({ order: updated }, ctx);
+  } catch (error) {
+    logApiError(ctx, 500, error, { id });
+    return jsonError("Unable to update order", 500, ctx, { code: "ORDER_UPDATE_FAILED" });
+  }
+}

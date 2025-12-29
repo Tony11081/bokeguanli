@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { safeJson } from "@/lib/utils/stripe";
 import { sendEmail } from "@/lib/email";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning, maskEmail } from "@/lib/utils/api";
+import { getAdminSession } from "@/lib/auth/admin";
 
 type Body = {
   orderNumber?: string;
@@ -12,21 +13,33 @@ type Body = {
 
 export async function POST(request: Request) {
   const ctx = createApiContext(request);
+  const session = await getAdminSession();
   const token = process.env.ADMIN_PAYMENT_LINK_TOKEN;
   if (process.env.NODE_ENV === "production" && !token) {
     logApiError(ctx, 500, new Error("ADMIN_PAYMENT_LINK_TOKEN not configured"));
     return jsonError("ADMIN_PAYMENT_LINK_TOKEN not configured", 500, ctx);
   }
 
-  if (token) {
-    const header = request.headers.get("x-admin-token");
-    if (header !== token) {
+  if (!session) {
+    if (token) {
+      const header = request.headers.get("x-admin-token");
+      if (header !== token) {
+        logApiWarning(ctx, 401, { authorized: false });
+        return jsonError("Unauthorized", 401, ctx);
+      }
+    } else {
       logApiWarning(ctx, 401, { authorized: false });
       return jsonError("Unauthorized", 401, ctx);
     }
   }
 
-  const body = (await request.json()) as Body;
+  let body: Body;
+  try {
+    body = (await request.json()) as Body;
+  } catch {
+    logApiWarning(ctx, 400, { reason: "invalid_json" });
+    return jsonError("Invalid request body", 400, ctx);
+  }
   if (!body.orderNumber) {
     logApiWarning(ctx, 400, { missing: "orderNumber" });
     return jsonError("orderNumber is required", 400, ctx);

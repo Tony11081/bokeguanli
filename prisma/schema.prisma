@@ -35,6 +35,12 @@ enum TrackingStatus {
   CANCELED
 }
 
+enum DiscountScope {
+  GLOBAL
+  CATEGORY
+  PRODUCT
+}
+
 model User {
   id        String   @id @default(cuid())
   email     String   @unique
@@ -97,6 +103,7 @@ model Category {
   parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
   children Category[] @relation("CategoryHierarchy")
   products Product[]
+  discounts Discount[]
 }
 
 model Product {
@@ -110,6 +117,7 @@ model Product {
   tags          String[] @default([])
   isNew         Boolean  @default(false)
   isBestSeller  Boolean  @default(false)
+  isActive      Boolean  @default(true)
   inventory     Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -118,6 +126,28 @@ model Product {
   images     ProductImage[]
   orderItems OrderItem[]
   wishlist   WishlistItem[]
+  discounts  Discount[]
+}
+
+model Discount {
+  id         String        @id @default(cuid())
+  name       String
+  scope      DiscountScope
+  percentage Int
+  active     Boolean       @default(false)
+  startsAt   DateTime?
+  endsAt     DateTime?
+  productId  String?
+  categoryId String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  product  Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([scope, active])
+  @@index([productId])
+  @@index([categoryId])
 }
 
 model ProductImage {

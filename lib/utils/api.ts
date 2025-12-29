@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 
 export type ApiContext = {
   requestId: string;
@@ -26,6 +27,7 @@ export function jsonOk<T extends Record<string, unknown>>(
   return NextResponse.json(
     {
       ok: true,
+      data,
       requestId: ctx.requestId,
       ...data,
     },
@@ -43,12 +45,15 @@ export function jsonError(
   message: string,
   status: number,
   ctx: ApiContext,
-  extra?: Record<string, unknown>,
+  extra?: { code?: string } & Record<string, unknown>,
 ) {
   return NextResponse.json(
     {
       ok: false,
-      error: message,
+      error: {
+        code: extra?.code ?? "ERROR",
+        message,
+      },
       message,
       requestId: ctx.requestId,
       ...extra,
@@ -78,6 +83,20 @@ export function logApiError(ctx: ApiContext, status: number, error: unknown, inf
     error instanceof Error
       ? { message: error.message, stack: error.stack }
       : { message: String(error) };
+  try {
+    const sentryError = error instanceof Error ? error : new Error(String(error));
+    Sentry.captureException(sentryError, {
+      tags: {
+        requestId: ctx.requestId,
+        path: ctx.path,
+        method: ctx.method,
+        status: String(status),
+      },
+      extra: info ?? {},
+    });
+  } catch {
+    // Avoid throwing while logging.
+  }
   console.error(`[api] ${ctx.method} ${ctx.path} ${status} ${durationMs}ms ${ctx.requestId}`, {
     ...info,
     error: errorInfo,

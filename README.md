@@ -17,6 +17,8 @@ Copy `.env.example` to `.env` and fill:
 - `NEXT_PUBLIC_PAYMENT_MODE` (same as above for client toggles)
 - Optional: `ADMIN_PAYMENT_LINK_TOKEN` to allow setting hosted payment links via API
 - SMTP (for request and payment-link emails): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SUPPORT_EMAIL`
+- Admin access allowlist: `ADMIN_EMAILS` (comma-separated)
+- Sentry (optional): `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_APP_VERSION`
 - Optional: Google/Email auth, S3 storage, PayPal keys
 
 ## Setup and scripts
@@ -54,6 +56,21 @@ stripe trigger checkout.session.completed
 - Schema: `prisma/schema.prisma` (includes `stripeSessionId` on orders).
 - Use `prisma db push` for local dev; use migrations for deployment.
 - Seed script: `npm run db:seed`.
+
+## Admin console
+- Visit `/admin` after signing in with an email listed in `ADMIN_EMAILS`.
+- Products: `/admin/products` (bulk actions + CSV import).
+- Discounts: `/admin/discounts`.
+- Orders: `/admin/orders` (status updates + CSV export).
+- Requests: `/admin/requests` (send payment links).
+
+CSV import expects headers like: `title`, `slug`, `price`, `currency`, `description`, `category_slug`, `category_name`, `tags`, `image_urls`, `inventory`, `is_new`, `is_best_seller`, `is_active`.
+Use `|` or `;` as the separator inside `tags` and `image_urls`.
+
+Uploads are saved to `/public/uploads` by default. For production, wire this to object storage (S3/R2) and update the upload endpoint.
+
+## Health endpoint
+- `GET /api/health` returns version + database connectivity.
 
 ## QA checklist
 1) Home → Search → PDP → Add to bag → Bag

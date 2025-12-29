@@ -3,9 +3,21 @@ import { unstable_noStore as noStore } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { mockCategories, mockProducts } from "./mock-data";
 import { isProd } from "@/lib/utils/env";
+import { applyDiscount, getActiveDiscounts, resolveDiscountPercent } from "@/lib/utils/discounts";
 
 export type ProductWithRelations = Prisma.ProductGetPayload<{
   include: { images: true; category: true };
+}> & {
+  discountedPrice?: number;
+  discountPercent?: number;
+};
+
+export type CategoryWithChildren = Prisma.CategoryGetPayload<{
+  include: { children: true };
+}>;
+
+export type CategoryWithRelations = Prisma.CategoryGetPayload<{
+  include: { parent: true; children: true };
 }>;
 
 export type ProductSort =
@@ -30,7 +42,7 @@ export async function getProducts(options: ProductQueryOptions = {}): Promise<Pr
   noStore();
 
   try {
-    const where: Prisma.ProductWhereInput = {};
+    const where: Prisma.ProductWhereInput = { isActive: true };
 
     if (options.category) {
       where.category = { slug: options.category };
@@ -84,7 +96,7 @@ export async function getProducts(options: ProductQueryOptions = {}): Promise<Pr
       orderBy.push({ isBestSeller: "desc" }, { isNew: "desc" });
     }
 
-    return prisma.product.findMany({
+    const products = await prisma.product.findMany({
       where,
       include: {
         images: { orderBy: { sortOrder: "asc" } },
@@ -93,6 +105,7 @@ export async function getProducts(options: ProductQueryOptions = {}): Promise<Pr
       orderBy,
       take: options.limit ?? 24,
     });
+    return await applyDiscounts(products);
   } catch (error) {
     if (isProd) {
       throw error;
@@ -109,13 +122,16 @@ export async function getFeaturedProducts(limit = 12) {
 export async function getProductBySlug(slug: string): Promise<ProductWithRelations | null> {
   noStore();
   try {
-    return await prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { slug },
       include: {
         images: { orderBy: { sortOrder: "asc" } },
         category: true,
       },
     });
+    if (!product || !product.isActive) return null;
+    const [withDiscount] = await applyDiscounts([product]);
+    return withDiscount ?? null;
   } catch (error) {
     if (isProd) {
       throw error;
@@ -131,13 +147,14 @@ export async function searchProducts(query: string): Promise<ProductWithRelation
   if (!term) return [];
 
   try {
-    return await prisma.product.findMany({
+    const products = await prisma.product.findMany({
       where: {
         OR: [
           { titleEn: { contains: term, mode: "insensitive" } },
           { descriptionEn: { contains: term, mode: "insensitive" } },
           { tags: { hasSome: [term.toLowerCase()] } },
         ],
+        isActive: true,
       },
       include: {
         images: { orderBy: { sortOrder: "asc" } },
@@ -146,6 +163,7 @@ export async function searchProducts(query: string): Promise<ProductWithRelation
       orderBy: [{ isBestSeller: "desc" }, { isNew: "desc" }],
       take: 24,
     });
+    return await applyDiscounts(products);
   } catch {
     if (isProd) {
       throw new Error("Search unavailable");
@@ -167,7 +185,21 @@ export async function getProductsByCategory(
   return getProducts({ category: slug, limit });
 }
 
-export async function getCategories() {
+function buildMockCategoryTree() {
+  const base = mockCategories().map((category) => ({
+    ...category,
+    children: [] as typeof category[],
+  }));
+  const map = new Map(base.map((category) => [category.id, category]));
+  base.forEach((category) => {
+    if (category.parentId) {
+      map.get(category.parentId)?.children.push(category);
+    }
+  });
+  return { categories: base, map };
+}
+
+export async function getCategories(): Promise<CategoryWithChildren[]> {
   noStore();
   try {
     return await prisma.category.findMany({
@@ -179,7 +211,30 @@ export async function getCategories() {
       throw error;
     }
     console.warn("Prisma unavailable, using mock categories.", error instanceof Error ? error.message : error);
-    return mockCategories();
+    return buildMockCategoryTree().categories as CategoryWithChildren[];
+  }
+}
+
+export async function getCategoryBySlug(slug: string): Promise<CategoryWithRelations | null> {
+  noStore();
+  try {
+    return await prisma.category.findUnique({
+      where: { slug },
+      include: { parent: true, children: true },
+    });
+  } catch (error) {
+    if (isProd) {
+      throw error;
+    }
+    const { categories, map } = buildMockCategoryTree();
+    const fallback = categories.find((category) => category.slug === slug);
+    if (!fallback) return null;
+    const parent = fallback.parentId ? map.get(fallback.parentId) ?? null : null;
+    return {
+      ...fallback,
+      parent,
+      children: fallback.children ?? [],
+    } as CategoryWithRelations;
   }
 }
 
@@ -222,6 +277,7 @@ export async function getLiveSuggestions(query: string) {
             { titleEn: { contains: term, mode: "insensitive" } },
             { tags: { hasSome: [term.toLowerCase()] } },
           ],
+          isActive: true,
         },
         include: { images: { orderBy: { sortOrder: "asc" } }, category: true },
         take: 6,
@@ -240,7 +296,8 @@ export async function getLiveSuggestions(query: string) {
       ),
     ).slice(0, 6);
 
-    return { products, categories, brands: brandTags };
+    const discountedProducts = await applyDiscounts(products);
+    return { products: discountedProducts, categories, brands: brandTags };
   } catch {
     if (isProd) {
       throw new Error("Suggestions unavailable");
@@ -268,6 +325,7 @@ export function filterMockProducts(options: ProductQueryOptions): ProductWithRel
   const products = mockProducts();
   let filtered = [...products];
 
+  filtered = filtered.filter((product) => product.isActive !== false);
   if (options.category) {
     filtered = filtered.filter((p) => p.category?.slug === options.category);
   }
@@ -305,4 +363,19 @@ export function filterMockProducts(options: ProductQueryOptions): ProductWithRel
   });
 
   return filtered.slice(0, options.limit ?? 24);
+}
+
+async function applyDiscounts(products: Prisma.ProductGetPayload<{ include: { images: true; category: true } }>[]) {
+  if (products.length === 0) return [];
+  const discounts = await getActiveDiscounts();
+  return products.map((product) => {
+    const basePrice = Number(product.price);
+    const percent = resolveDiscountPercent(product.id, product.categoryId, discounts);
+    if (!percent) return product as ProductWithRelations;
+    return {
+      ...product,
+      discountPercent: percent,
+      discountedPrice: applyDiscount(basePrice, percent),
+    } as ProductWithRelations;
+  });
 }

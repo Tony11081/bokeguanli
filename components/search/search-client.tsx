@@ -7,6 +7,7 @@ import { ArrowLeft, Clock, Search, X } from "lucide-react";
 import { useSearchSuggestions } from "@/lib/hooks/useSearchSuggestions";
 import { Price } from "@/components/ui/price";
 import { useToast } from "@/lib/hooks/useToast";
+import { getProductPrice } from "@/lib/utils/pricing";
 
 const trendingPills = ["New-in Bags", "Travel edit", "Quiet luxury", "Winter drop", "Best sellers", "Ready to ship"];
 
@@ -214,7 +215,7 @@ export function SearchClient() {
                             {product.category?.nameEn ?? "Product"}
                           </span>
                         </div>
-                        <Price amount={Number(product.price)} currency={product.currency} className="text-sm" />
+                        <Price amount={getProductPrice(product)} currency={product.currency} className="text-sm" />
                       </button>
                     );
                   })}

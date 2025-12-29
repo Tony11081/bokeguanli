@@ -1,0 +1,293 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/lib/hooks/useToast";
+
+type Product = {
+  id: string;
+  titleEn: string;
+  slug: string;
+  price: string;
+  currency: string;
+  inventory: number;
+  isActive: boolean;
+  isNew: boolean;
+  isBestSeller: boolean;
+};
+
+type ImportResult = {
+  created: number;
+  failed: number;
+  errorsCsv?: string;
+};
+
+export function ProductsClient() {
+  const toast = useToast();
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkAction, setBulkAction] = useState("");
+  const [bulkValue, setBulkValue] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+
+  const allSelected = useMemo(
+    () => products.length > 0 && selected.length === products.length,
+    [products.length, selected.length],
+  );
+
+  const loadProducts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (query) params.set("q", query);
+      if (status) params.set("status", status);
+      const res = await fetch(`/api/admin/products?${params.toString()}`);
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message ?? "Unable to load products");
+      }
+      setProducts(json.data?.products ?? []);
+      setSelected([]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to load products");
+    } finally {
+      setLoading(false);
+    }
+  }, [query, status, toast]);
+
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
+
+  const toggleSelected = (id: string) => {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const handleBulkApply = async () => {
+    if (!bulkAction || selected.length === 0) {
+      toast.error("Select products and an action");
+      return;
+    }
+    const needsValue = ["set_inventory", "adjust_inventory", "set_price", "adjust_price"].includes(bulkAction);
+    if (needsValue && !bulkValue) {
+      toast.error("Enter a value for this action");
+      return;
+    }
+    try {
+      const payload = {
+        ids: selected,
+        action: bulkAction,
+        value: bulkValue ? Number(bulkValue) : undefined,
+      };
+      const res = await fetch("/api/admin/products/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message ?? "Bulk update failed");
+      }
+      toast.success("Bulk update applied");
+      setBulkValue("");
+      await loadProducts();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Bulk update failed");
+    }
+  };
+
+  const handleImport = async (file: File) => {
+    setImporting(true);
+    setImportResult(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/admin/products/import", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message ?? "Import failed");
+      }
+      const result: ImportResult = {
+        created: json.data?.created ?? json.created ?? 0,
+        failed: json.data?.failed ?? json.failed ?? 0,
+        errorsCsv: json.data?.errorsCsv ?? json.errorsCsv,
+      };
+      setImportResult(result);
+      toast.success("Import completed");
+      await loadProducts();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const downloadErrors = () => {
+    if (!importResult?.errorsCsv) return;
+    const blob = new Blob([importResult.errorsCsv], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "import-errors.csv";
+    link.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          label="Search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search by title or slug"
+        />
+        <label className="flex flex-col gap-2 text-sm text-ink">
+          <span className="font-medium text-ink">Status</span>
+          <select
+            className="rounded-md border border-border bg-surface px-4 py-3 text-sm text-ink"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            <option value="">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </label>
+        <Button variant="ghost" onClick={loadProducts}>
+          Refresh
+        </Button>
+        <Button asChild>
+          <Link href="/admin/products/new">New product</Link>
+        </Button>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-surface p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={(event) =>
+                setSelected(event.target.checked ? products.map((product) => product.id) : [])
+              }
+            />
+            Select all
+          </label>
+          <select
+            className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-ink"
+            value={bulkAction}
+            onChange={(event) => setBulkAction(event.target.value)}
+          >
+            <option value="">Bulk action</option>
+            <option value="set_active">Set active</option>
+            <option value="set_inactive">Set inactive</option>
+            <option value="set_inventory">Set inventory</option>
+            <option value="adjust_inventory">Adjust inventory</option>
+            <option value="set_price">Set price</option>
+            <option value="adjust_price">Adjust price</option>
+            <option value="mark_new">Mark new</option>
+            <option value="mark_not_new">Clear new</option>
+            <option value="mark_best_seller">Mark best seller</option>
+            <option value="mark_not_best_seller">Clear best seller</option>
+          </select>
+          <Input
+            label="Value"
+            value={bulkValue}
+            onChange={(event) => setBulkValue(event.target.value)}
+            placeholder="For price or inventory"
+          />
+          <Button variant="ghost" onClick={handleBulkApply}>
+            Apply
+          </Button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-surface p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex flex-col gap-2 text-sm text-ink">
+            <span className="font-medium text-ink">Import CSV</span>
+            <input
+              type="file"
+              accept=".csv"
+              disabled={importing}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) {
+                  handleImport(file);
+                }
+              }}
+            />
+          </label>
+          {importResult && (
+            <div className="text-sm text-muted-foreground">
+              Imported {importResult.created} items, {importResult.failed} failed.
+              {importResult.errorsCsv && (
+                <button className="ml-2 underline underline-offset-4" onClick={downloadErrors}>
+                  Download errors
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-border bg-surface p-4">
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading products...</p>
+        ) : products.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No products found.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border/60 text-xs uppercase tracking-[0.2em] text-muted-foreground">
+              <tr>
+                <th className="py-2 pr-2">Select</th>
+                <th className="py-2 pr-2">Title</th>
+                <th className="py-2 pr-2">Price</th>
+                <th className="py-2 pr-2">Inventory</th>
+                <th className="py-2 pr-2">Status</th>
+                <th className="py-2 pr-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((product) => (
+                <tr key={product.id} className="border-b border-border/40">
+                  <td className="py-3 pr-2">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(product.id)}
+                      onChange={() => toggleSelected(product.id)}
+                    />
+                  </td>
+                  <td className="py-3 pr-2">
+                    <div className="font-medium">{product.titleEn}</div>
+                    <div className="text-xs text-muted-foreground">{product.slug}</div>
+                  </td>
+                  <td className="py-3 pr-2">
+                    {product.currency} {product.price}
+                  </td>
+                  <td className="py-3 pr-2">{product.inventory}</td>
+                  <td className="py-3 pr-2">{product.isActive ? "Active" : "Inactive"}</td>
+                  <td className="py-3 pr-2">
+                    <Link href={`/admin/products/${product.id}`} className="underline underline-offset-4">
+                      Edit
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}

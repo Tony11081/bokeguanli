@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, Truck, PhoneCall } from "lucide-react";
 import type { ProductWithRelations } from "@/lib/data/products";
-import { decimalToNumber } from "@/lib/utils/money";
+import { getProductPrice } from "@/lib/utils/pricing";
 import { formatPrice } from "@/lib/utils/format";
 import { useBagStore } from "@/lib/state/bag-store";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ export function PdpContent({ product }: Props) {
     url: img.url,
     alt: img.alt ?? product.titleEn,
   }));
-  const price = decimalToNumber(product.price);
+  const price = getProductPrice(product);
   const addItem = useBagStore((s) => s.addItem);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);

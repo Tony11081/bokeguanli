@@ -36,8 +36,13 @@ async function lookup(ctx: ReturnType<typeof createApiContext>, orderNumber?: st
 
 export async function POST(request: Request) {
   const ctx = createApiContext(request);
-  const body = await request.json();
-  return lookup(ctx, body?.orderNumber, body?.email);
+  try {
+    const body = await request.json();
+    return lookup(ctx, body?.orderNumber, body?.email);
+  } catch {
+    logApiWarning(ctx, 400, { reason: "invalid_json" });
+    return jsonError("Invalid request body", 400, ctx);
+  }
 }
 
 export async function GET(request: Request) {

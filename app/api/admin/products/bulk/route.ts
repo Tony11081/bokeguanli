@@ -1,0 +1,121 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
+import { getAdminSession } from "@/lib/auth/admin";
+
+type BulkAction =
+  | "set_active"
+  | "set_inactive"
+  | "set_inventory"
+  | "set_price"
+  | "adjust_price"
+  | "adjust_inventory"
+  | "mark_new"
+  | "mark_not_new"
+  | "mark_best_seller"
+  | "mark_not_best_seller";
+
+type BulkPayload = {
+  ids: string[];
+  action: BulkAction;
+  value?: number;
+};
+
+export async function POST(request: Request) {
+  const ctx = createApiContext(request);
+  const session = await getAdminSession();
+  if (!session) {
+    logApiWarning(ctx, 401, { authorized: false });
+    return jsonError("Unauthorized", 401, ctx, { code: "UNAUTHORIZED" });
+  }
+
+  let body: BulkPayload;
+  try {
+    body = (await request.json()) as BulkPayload;
+  } catch {
+    logApiWarning(ctx, 400, { reason: "invalid_json" });
+    return jsonError("Invalid request body", 400, ctx, { code: "INVALID_BODY" });
+  }
+
+  if (!body.ids?.length) {
+    logApiWarning(ctx, 400, { reason: "missing_ids" });
+    return jsonError("Product ids are required", 400, ctx, { code: "VALIDATION_FAILED" });
+  }
+
+  try {
+    const ids = body.ids;
+    let updated = 0;
+
+    if (body.action === "set_active") {
+      const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { isActive: true } });
+      updated = res.count;
+    } else if (body.action === "set_inactive") {
+      const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { isActive: false } });
+      updated = res.count;
+    } else if (body.action === "set_inventory") {
+      if (typeof body.value !== "number") {
+        return jsonError("Inventory value is required", 400, ctx, { code: "VALIDATION_FAILED" });
+      }
+      const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { inventory: body.value } });
+      updated = res.count;
+    } else if (body.action === "set_price") {
+      if (typeof body.value !== "number") {
+        return jsonError("Price value is required", 400, ctx, { code: "VALIDATION_FAILED" });
+      }
+      const res = await prisma.product.updateMany({
+        where: { id: { in: ids } },
+        data: { price: new Prisma.Decimal(body.value) },
+      });
+      updated = res.count;
+    } else if (body.action === "adjust_price") {
+      if (typeof body.value !== "number") {
+        return jsonError("Adjustment value is required", 400, ctx, { code: "VALIDATION_FAILED" });
+      }
+      const products = await prisma.product.findMany({ where: { id: { in: ids } } });
+      await Promise.all(
+        products.map((product) =>
+          prisma.product.update({
+            where: { id: product.id },
+            data: { price: new Prisma.Decimal(Number(product.price) + body.value!) },
+          }),
+        ),
+      );
+      updated = products.length;
+    } else if (body.action === "adjust_inventory") {
+      if (typeof body.value !== "number") {
+        return jsonError("Adjustment value is required", 400, ctx, { code: "VALIDATION_FAILED" });
+      }
+      const products = await prisma.product.findMany({ where: { id: { in: ids } } });
+      await Promise.all(
+        products.map((product) =>
+          prisma.product.update({
+            where: { id: product.id },
+            data: { inventory: product.inventory + body.value! },
+          }),
+        ),
+      );
+      updated = products.length;
+    } else if (body.action === "mark_new") {
+      const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { isNew: true } });
+      updated = res.count;
+    } else if (body.action === "mark_not_new") {
+      const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { isNew: false } });
+      updated = res.count;
+    } else if (body.action === "mark_best_seller") {
+      const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { isBestSeller: true } });
+      updated = res.count;
+    } else if (body.action === "mark_not_best_seller") {
+      const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { isBestSeller: false } });
+      updated = res.count;
+    } else {
+      logApiWarning(ctx, 400, { reason: "invalid_action", action: body.action });
+      return jsonError("Invalid bulk action", 400, ctx, { code: "INVALID_ACTION" });
+    }
+
+    logApiSuccess(ctx, 200, { action: body.action, updated });
+    return jsonOk({ updated }, ctx);
+  } catch (error) {
+    logApiError(ctx, 500, error, { action: body.action });
+    return jsonError("Bulk update failed", 500, ctx, { code: "BULK_UPDATE_FAILED" });
+  }
+}

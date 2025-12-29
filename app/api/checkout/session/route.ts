@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { isProd } from "@/lib/utils/env";
 import { STRIPE_API_VERSION, generateOrderNumber } from "@/lib/utils/stripe";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning, maskEmail } from "@/lib/utils/api";
+import { applyDiscount, getActiveDiscounts, resolveDiscountPercent } from "@/lib/utils/discounts";
 
 type CheckoutItem = {
   productId: string;
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
       where: { id: { in: uniqueProductIds } },
       include: { images: true },
     });
+    const discounts = await getActiveDiscounts();
 
     if (dbProducts.length !== uniqueProductIds.length) {
       logApiWarning(ctx, 400, { reason: "product_unavailable" });
@@ -103,7 +105,9 @@ export async function POST(request: Request) {
         throw new Error(`Product ${item.productId} not found`);
       }
 
-      const unitAmount = Math.round(Number(product.price) * 100);
+      const discountPercent = resolveDiscountPercent(product.id, product.categoryId, discounts);
+      const unitPrice = applyDiscount(Number(product.price), discountPercent);
+      const unitAmount = Math.round(unitPrice * 100);
       if (!Number.isFinite(unitAmount) || unitAmount <= 0) {
         throw new Error(`Invalid price for product ${product.id}`);
       }

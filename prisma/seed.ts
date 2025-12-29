@@ -201,6 +201,7 @@ async function main() {
         tags: product.tags ?? [],
         isNew: product.isNew ?? false,
         isBestSeller: product.isBestSeller ?? false,
+        isActive: true,
         inventory: product.inventory ?? 12,
         images: {
           create: product.images.map((image, index) => ({

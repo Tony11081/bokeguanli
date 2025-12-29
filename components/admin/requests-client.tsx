@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatPrice } from "@/lib/utils/format";
@@ -17,7 +17,6 @@ type RequestItem = {
 };
 
 export function RequestsClient() {
-  const [token, setToken] = useState("");
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,18 +26,11 @@ export function RequestsClient() {
   const [sending, setSending] = useState(false);
   const { toast } = useToast();
 
-  useEffect(() => {
-    const saved = localStorage.getItem("uootd-admin-token");
-    if (saved) setToken(saved);
-  }, []);
-
   const fetchRequests = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/purchase/requests", {
-        headers: token ? { "x-admin-token": token } : undefined,
-      });
+      const res = await fetch("/api/purchase/requests");
       const data = (await res.json().catch(() => null)) as
         | { requests?: RequestItem[]; error?: string; message?: string; requestId?: string }
         | null;
@@ -48,7 +40,6 @@ export function RequestsClient() {
         throw new Error(`${message}${requestId}`);
       }
       setRequests(data?.requests ?? []);
-      localStorage.setItem("uootd-admin-token", token);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unable to load requests";
       setError(message);
@@ -72,7 +63,6 @@ export function RequestsClient() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { "x-admin-token": token } : {}),
         },
         body: JSON.stringify({
           orderNumber: selected.orderNumber,
@@ -114,13 +104,7 @@ export function RequestsClient() {
   return (
     <div className="grid gap-6 md:grid-cols-[260px,1fr]">
       <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-soft)]">
-        <p className="text-xs uppercase tracking-[0.18em] text-muted">Admin token</p>
-        <Input
-          placeholder="Paste admin token"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          className="w-full"
-        />
+        <p className="text-xs uppercase tracking-[0.18em] text-muted">Requests</p>
         <Button className="w-full rounded-full" onClick={fetchRequests} loading={loading}>
           Load requests
         </Button>

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Price } from "@/components/ui/price";
 import type { ProductWithRelations } from "@/lib/data/products";
 import { cn } from "@/lib/utils/cn";
-import { decimalToNumber } from "@/lib/utils/money";
+import { getProductPrice } from "@/lib/utils/pricing";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type ProductCardProps = {
@@ -18,7 +18,7 @@ type ProductCardProps = {
 
 export function ProductCard({ product, className, href, showBadges = true }: ProductCardProps) {
   const cover = product.images.find((image) => image.isCover) ?? product.images[0];
-  const price = decimalToNumber(product.price);
+  const price = getProductPrice(product);
   const isVideo = product.tags.includes("video");
   const [loaded, setLoaded] = useState(false);
 

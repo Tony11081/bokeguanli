@@ -18,7 +18,6 @@ Copy `.env.example` to `.env` and fill:
 - Optional: `ADMIN_PAYMENT_LINK_TOKEN` to allow setting hosted payment links via API
 - SMTP (for request and payment-link emails): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SUPPORT_EMAIL`
 - Admin access allowlist: `ADMIN_EMAILS` (comma-separated)
-- Sentry (optional): `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_APP_VERSION`
 - Optional: Google/Email auth, S3 storage, PayPal keys
 
 ## Setup and scripts

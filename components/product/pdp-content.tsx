@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ShieldCheck, Truck, PhoneCall } from "lucide-react";
 import type { ProductWithRelations } from "@/lib/data/products";
 import { decimalToNumber } from "@/lib/utils/money";
@@ -11,12 +12,14 @@ import { Button } from "@/components/ui/button";
 import { PdpLightbox } from "@/components/product/pdp-lightbox";
 import { Badge } from "@/components/ui/badge";
 import { isInvoiceModeClient } from "@/lib/utils/payment-mode";
+import { useToast } from "@/lib/hooks/useToast";
 
 type Props = {
   product: ProductWithRelations;
 };
 
 export function PdpContent({ product }: Props) {
+  const router = useRouter();
   const hero = product.images[0];
   const gallery = product.images.slice(1);
   const images = product.images.map((img) => ({
@@ -27,6 +30,7 @@ export function PdpContent({ product }: Props) {
   const addItem = useBagStore((s) => s.addItem);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const { toast } = useToast();
 
   const availability = product.inventory > 0 ? "Ready to ship" : "Backorder";
   const trustItems = [
@@ -45,6 +49,16 @@ export function PdpContent({ product }: Props) {
       quantity: 1,
       image: product.images[0]?.url,
     });
+    toast({
+      title: "Added to bag",
+      description: product.titleEn,
+      variant: "success",
+    });
+  };
+
+  const handleRequest = () => {
+    handleAdd();
+    router.push("/bag");
   };
 
   return (
@@ -97,7 +111,7 @@ export function PdpContent({ product }: Props) {
           <div className="space-y-2">
             <h1 className="font-display text-2xl leading-tight">{product.titleEn}</h1>
             <p className="text-sm text-muted">
-              {availability} · Tracked
+              {availability} | Tracked
             </p>
           </div>
           <div className="text-right">
@@ -114,10 +128,7 @@ export function PdpContent({ product }: Props) {
               <Button
                 size="lg"
                 className="rounded-full px-6"
-                onClick={() => {
-                  handleAdd();
-                  window.location.href = "/bag";
-                }}
+                onClick={handleRequest}
               >
                 Request invoice
               </Button>
@@ -130,7 +141,7 @@ export function PdpContent({ product }: Props) {
               <Button size="lg" className="rounded-full px-6" onClick={handleAdd}>
                 Add to bag
               </Button>
-              <span title="Will route to checkout once Stripe is wired">
+              <span title="Stripe will enable Buy now once configured">
                 <Button variant="ghost" size="lg" className="rounded-full px-6" disabled>
                   Buy now
                 </Button>
@@ -138,6 +149,9 @@ export function PdpContent({ product }: Props) {
             </>
           )}
         </div>
+        {!isInvoiceModeClient && (
+          <p className="text-xs text-muted">Buy now will be enabled when Stripe is configured.</p>
+        )}
 
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-contrast px-4 py-3">
           {trustItems.map((item) => (

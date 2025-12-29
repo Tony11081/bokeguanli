@@ -1,17 +1,29 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
 import { ArrowLeft, Search } from "lucide-react";
 import { useProducts } from "@/lib/hooks/useProducts";
 import { MasonryGrid } from "@/components/home/masonry-grid";
+import { useToast } from "@/lib/hooks/useToast";
 
 export function SearchResultsClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
   const [query, setQuery] = useState(initialQuery);
-  const { data: products = [], isFetching } = useProducts({ q: query, limit: 30 });
+  const { data: products = [], isFetching, isError, error, refetch } = useProducts({ q: query, limit: 30 });
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (!isError) return;
+    const message = error instanceof Error ? error.message : "Unable to load results.";
+    toast({
+      title: "Search unavailable",
+      description: message,
+      variant: "error",
+    });
+  }, [error, isError, toast]);
 
   const handleSubmit = (term: string) => {
     const normalized = term.trim();
@@ -49,8 +61,17 @@ export function SearchResultsClient() {
         <div className="mb-4 flex items-center justify-between text-sm text-muted">
           <span>
             Showing {products.length} {products.length === 1 ? "result" : "results"}
-            {query ? ` for “${query}”` : ""}
+            {query ? ` for \"${query}\"` : ""}
           </span>
+          {isError && (
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="text-xs uppercase tracking-[0.18em] text-ink underline underline-offset-4"
+            >
+              Retry
+            </button>
+          )}
         </div>
 
         <MasonryGrid products={products} isLoading={isFetching} view="shop" />

@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Clock, Search, X } from "lucide-react";
 import { useSearchSuggestions } from "@/lib/hooks/useSearchSuggestions";
 import { Price } from "@/components/ui/price";
+import { useToast } from "@/lib/hooks/useToast";
 
 const trendingPills = ["New-in Bags", "Travel edit", "Quiet luxury", "Winter drop", "Best sellers", "Ready to ship"];
 
@@ -20,7 +21,18 @@ export function SearchClient() {
     return stored ? JSON.parse(stored) : [];
   });
 
-  const { data: suggestions } = useSearchSuggestions(query);
+  const { data: suggestions, isFetching, isError, error } = useSearchSuggestions(query);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (!isError) return;
+    const message = error instanceof Error ? error.message : "Unable to load suggestions.";
+    toast({
+      title: "Search unavailable",
+      description: message,
+      variant: "error",
+    });
+  }, [error, isError, toast]);
 
   const saveRecent = (term: string) => {
     const normalized = term.trim();
@@ -82,7 +94,7 @@ export function SearchClient() {
                 if (e.key === "Enter") handleSubmit(query);
               }}
               autoFocus
-              placeholder="Search bags, shoes, brands…"
+              placeholder="Search bags, shoes, brands..."
               className="w-full rounded-full border border-border bg-surface px-11 py-3 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ink"
             />
             {query && (
@@ -105,6 +117,10 @@ export function SearchClient() {
         </header>
 
         <div className="flex-1 overflow-y-auto pb-20">
+          {isFetching && (
+            <p className="mb-3 text-xs uppercase tracking-[0.18em] text-muted">Searching...</p>
+          )}
+
           <section className="mb-6">
             <div className="flex items-center justify-between">
               <div>
@@ -237,7 +253,7 @@ export function SearchClient() {
             </section>
           )}
 
-          {!hasSuggestions && query && (
+          {!hasSuggestions && query && !isFetching && (
             <p className="text-sm text-muted">Keep typing to see live suggestions.</p>
           )}
         </div>

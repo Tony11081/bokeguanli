@@ -48,12 +48,12 @@ export function CheckoutSummary({ ctaLabel = "Checkout", onCheckout, sticky }: S
         <Link href="/policies" className="underline underline-offset-4">
           Shipping
         </Link>
-        <span>·</span>
+        <span>|</span>
         <Link href="/policies" className="underline underline-offset-4">
           Returns
         </Link>
-        <span>·</span>
-        <span>Secure checkout · Tracked shipping</span>
+        <span>|</span>
+        <span>Secure checkout | Tracked shipping</span>
       </div>
     </div>
   );

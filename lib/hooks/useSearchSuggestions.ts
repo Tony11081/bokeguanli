@@ -14,9 +14,21 @@ async function fetchSuggestions(term: string) {
   const params = new URLSearchParams({ q: term });
   const res = await fetch(`/api/search?${params.toString()}`);
   if (!res.ok) {
-    throw new Error("Unable to fetch search suggestions");
+    const data = (await res.json().catch(() => null)) as
+      | { message?: string; error?: string; requestId?: string }
+      | null;
+    const message = data?.message ?? data?.error ?? "Unable to fetch search suggestions";
+    const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+    throw new Error(`${message}${requestId}`);
   }
-  return (await res.json()) as SuggestionsResponse;
+  const data = (await res.json().catch(() => null)) as SuggestionsResponse | null;
+  return (
+    data ?? {
+      products: [],
+      categories: [],
+      brands: [],
+    }
+  );
 }
 
 export function useSearchSuggestions(term: string) {

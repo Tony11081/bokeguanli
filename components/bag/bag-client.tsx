@@ -9,6 +9,7 @@ import { formatPrice } from "@/lib/utils/format";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { Button } from "@/components/ui/button";
 import { isInvoiceModeClient } from "@/lib/utils/payment-mode";
+import { useToast } from "@/lib/hooks/useToast";
 
 export function BagClient() {
   const items = useBagStore((s) => s.items);
@@ -26,6 +27,7 @@ export function BagClient() {
   const [submitting, setSubmitting] = useState(false);
   const [requestNumber, setRequestNumber] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const summary = useMemo(() => {
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -56,12 +58,32 @@ export function BagClient() {
           },
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Unable to submit request");
+      const data = (await res.json().catch(() => null)) as
+        | { orderNumber?: string; error?: string; message?: string; requestId?: string }
+        | null;
+      if (!res.ok) {
+        const message = data?.message ?? data?.error ?? "Unable to submit request";
+        const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+        throw new Error(`${message}${requestId}`);
+      }
+      if (!data?.orderNumber) {
+        throw new Error("Request accepted but order number is missing.");
+      }
       setRequestNumber(data.orderNumber);
       clear();
+      toast({
+        title: "Request received",
+        description: `Reference ${data.orderNumber}`,
+        variant: "success",
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to submit request");
+      const message = err instanceof Error ? err.message : "Unable to submit request";
+      setError(message);
+      toast({
+        title: "Request failed",
+        description: message,
+        variant: "error",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -74,7 +96,7 @@ export function BagClient() {
           <p className="text-xs uppercase tracking-[0.2em] text-muted">Bag</p>
           <h1 className="font-display text-2xl">Your bag is empty</h1>
           <p className="text-sm text-muted">
-            Curate your edit—add pieces you love and checkout when ready.
+            Curate your edit - add pieces you love and checkout when ready.
           </p>
         </div>
         <Button asChild><Link href="/">Back to home</Link></Button>
@@ -115,7 +137,7 @@ export function BagClient() {
                       {item.badge}
                     </span>
                   )}
-                  <p className="text-xs text-muted">Ready to ship · Tracked</p>
+                  <p className="text-xs text-muted">Ready to ship | Tracked</p>
                 </div>
                 <button
                   type="button"
@@ -237,15 +259,20 @@ export function BagClient() {
             >
               Submit request
             </Button>
+            {(!email.trim() || !cardholder.trim() || !country.trim()) && (
+              <p className="text-xs text-muted">
+                Email, cardholder name, and country are required to submit.
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <Link href="/policies" className="underline underline-offset-4">
                 Shipping
               </Link>
-              <span>·</span>
+              <span>|</span>
               <Link href="/policies" className="underline underline-offset-4">
                 Returns
               </Link>
-              <span>·</span>
+              <span>|</span>
               <span>Secure, hosted payment link will be emailed</span>
             </div>
           </div>
@@ -272,12 +299,12 @@ export function BagClient() {
               <Link href="/policies" className="underline underline-offset-4">
                 Shipping
               </Link>
-              <span>·</span>
+              <span>|</span>
               <Link href="/policies" className="underline underline-offset-4">
                 Returns
               </Link>
-              <span>·</span>
-              <span>Secure checkout · Tracked shipping</span>
+              <span>|</span>
+              <span>Secure checkout | Tracked shipping</span>
             </div>
           </div>
         )}

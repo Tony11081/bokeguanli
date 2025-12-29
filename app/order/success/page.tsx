@@ -28,119 +28,152 @@ export default async function OrderSuccessPage({ searchParams }: Props) {
   const { session_id: sessionId, orderNumber: orderNumberParam, email: emailParam } = searchParams;
   let order: OrderWithRelations | null = null;
   let processingNote: string | null = null;
+  let lookupError: string | null = null;
 
   if (sessionId) {
     const stripeSecret = process.env.STRIPE_SECRET_KEY;
     if (!stripeSecret) {
+      processingNote = "Stripe is not configured yet. Please contact support.";
       if (isProd) {
-        throw new Error("Stripe secret missing for order success resolution");
+        console.error("Stripe secret missing for order success resolution");
       }
     } else {
-      const stripe = new Stripe(stripeSecret, { apiVersion: STRIPE_API_VERSION });
-      const session = (await stripe.checkout.sessions.retrieve(sessionId, {
-        expand: ["line_items", "line_items.data.price.product"],
-      })) as Stripe.Checkout.Session;
-      const shippingDetails = (session as Stripe.Checkout.Session & {
-        shipping_details?: Stripe.Checkout.Session.CollectedInformation.ShippingDetails | null;
-      }).shipping_details;
-      const customerDetails =
-        (session as Stripe.Checkout.Session & {
-          customer_details?: Stripe.Checkout.Session.CustomerDetails | null;
-        }).customer_details ?? session.customer_details;
+      try {
+        const stripe = new Stripe(stripeSecret, { apiVersion: STRIPE_API_VERSION });
+        const session = (await stripe.checkout.sessions.retrieve(sessionId, {
+          expand: ["line_items", "line_items.data.price.product"],
+        })) as Stripe.Checkout.Session;
+        const shippingDetails = (session as Stripe.Checkout.Session & {
+          shipping_details?: Stripe.Checkout.Session.CollectedInformation.ShippingDetails | null;
+        }).shipping_details;
+        const customerDetails =
+          (session as Stripe.Checkout.Session & {
+            customer_details?: Stripe.Checkout.Session.CustomerDetails | null;
+          }).customer_details ?? session.customer_details;
 
-      const email = (session.customer_details?.email ?? session.customer_email ?? emailParam ?? "").toLowerCase();
-      const orderNumber = session.metadata?.orderNumber ?? generateOrderNumber();
+        const email = (session.customer_details?.email ?? session.customer_email ?? emailParam ?? "").toLowerCase();
+        const orderNumber = session.metadata?.orderNumber ?? generateOrderNumber();
 
-      const existing = await prisma.order.findFirst({
-        where: { stripeSessionId: sessionId },
-        include: ORDER_INCLUDE,
-      });
+        const existing = await prisma.order.findFirst({
+          where: { stripeSessionId: sessionId },
+          include: ORDER_INCLUDE,
+        });
 
-      if (existing) {
-        order = existing;
-      } else {
-        const subtotal = (session.amount_subtotal ?? 0) / 100;
-        const total = (session.amount_total ?? 0) / 100;
-        const shippingTotal = (session.total_details?.amount_shipping ?? 0) / 100;
-        const taxTotal = total - subtotal - shippingTotal;
-        const lineItems = session.line_items?.data ?? [];
+        if (existing) {
+          order = existing;
+        } else {
+          const subtotal = (session.amount_subtotal ?? 0) / 100;
+          const total = (session.amount_total ?? 0) / 100;
+          const shippingTotal = (session.total_details?.amount_shipping ?? 0) / 100;
+          const taxTotal = total - subtotal - shippingTotal;
+          const lineItems = session.line_items?.data ?? [];
 
-        const orderItems = lineItems.map((item) => ({
-          productId: ((item.price?.product as Stripe.Product)?.metadata?.productId as string) ?? "",
-          qty: item.quantity ?? 1,
-          price: (item.price?.unit_amount ?? 0) / 100,
-          currency: session.currency?.toUpperCase() ?? "USD",
-          titleSnapshot: item.description ?? item.price?.nickname ?? "",
-        }));
-
-        if (orderItems.some((item) => !item.productId)) {
-          throw new Error("Missing product metadata on Stripe line item");
-        }
-
-        try {
-          order = await createOrder({
-            email,
-            stripeSessionId: sessionId,
-            orderNumber,
-            subtotal,
-            shippingTotal,
-            taxTotal: taxTotal > 0 ? taxTotal : 0,
-            total,
+          const orderItems = lineItems.map((item) => ({
+            productId: ((item.price?.product as Stripe.Product)?.metadata?.productId as string) ?? "",
+            qty: item.quantity ?? 1,
+            price: (item.price?.unit_amount ?? 0) / 100,
             currency: session.currency?.toUpperCase() ?? "USD",
-            shippingAddress: safeJson(shippingDetails),
-            billingAddress: safeJson(customerDetails),
-            paymentMethod: "stripe",
-            items: orderItems,
-            tracking: {
-              carrier: "DHL",
-              trackingNumber: "STRIPE-" + session.id.slice(-6),
-              statusHistory: [
-                {
-                  timestamp: new Date().toISOString(),
-                  status: "LABEL_CREATED",
-                  message: "Order placed",
-                },
-              ],
-            },
-          });
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (message.includes("stripeSessionId") || message.includes("Unique constraint")) {
-            order = await prisma.order.findFirst({
-              where: { stripeSessionId: sessionId },
-              include: ORDER_INCLUDE,
+            titleSnapshot: item.description ?? item.price?.nickname ?? "",
+          }));
+
+          if (orderItems.some((item) => !item.productId)) {
+            throw new Error("Missing product metadata on Stripe line item");
+          }
+
+          try {
+            order = await createOrder({
+              email,
+              stripeSessionId: sessionId,
+              orderNumber,
+              subtotal,
+              shippingTotal,
+              taxTotal: taxTotal > 0 ? taxTotal : 0,
+              total,
+              currency: session.currency?.toUpperCase() ?? "USD",
+              shippingAddress: safeJson(shippingDetails),
+              billingAddress: safeJson(customerDetails),
+              paymentMethod: "stripe",
+              items: orderItems,
+              tracking: {
+                carrier: "DHL",
+                trackingNumber: "STRIPE-" + session.id.slice(-6),
+                statusHistory: [
+                  {
+                    timestamp: new Date().toISOString(),
+                    status: "LABEL_CREATED",
+                    message: "Order placed",
+                  },
+                ],
+              },
             });
-          } else {
-            processingNote = "We’re finalizing your order. This can take a few seconds if the webhook is delayed.";
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (message.includes("stripeSessionId") || message.includes("Unique constraint")) {
+              order = await prisma.order.findFirst({
+                where: { stripeSessionId: sessionId },
+                include: ORDER_INCLUDE,
+              });
+            } else {
+              processingNote = "We're finalizing your order. This can take a few seconds if the webhook is delayed.";
+            }
           }
         }
+      } catch (error) {
+        console.error("Order success resolution failed", error);
+        processingNote = "We could not verify your payment yet. Please refresh in a few seconds.";
       }
     }
   }
 
   if (!order && orderNumberParam && emailParam) {
-    order = await getOrderByNumberAndEmail(orderNumberParam, emailParam);
+    try {
+      order = await getOrderByNumberAndEmail(orderNumberParam, emailParam);
+    } catch (error) {
+      console.error("Order lookup failed", error);
+      lookupError = "Unable to load your order right now. Please try again later.";
+    }
   }
 
   if (!order && !isProd) {
-    order = await getOrderByNumberAndEmail("UOOTD-24001", "guest@uootd.com");
+    try {
+      order = await getOrderByNumberAndEmail("UOOTD-24001", "guest@uootd.com");
+    } catch {
+      // ignore dev fallback failure
+    }
   }
 
   if (!order) {
     if (sessionId) {
+      const note = processingNote ?? lookupError;
       return (
         <main className="min-h-screen bg-background px-4 pb-20 pt-10 sm:px-6 md:px-8">
           <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-border bg-surface p-6 text-center shadow-[var(--shadow-soft)]">
             <p className="text-xs uppercase tracking-[0.2em] text-muted">Processing</p>
             <h1 className="font-display text-3xl">Finalizing your order</h1>
             <p className="text-sm text-muted">
-              We’re validating your payment now. If this page doesn’t refresh automatically, you can revisit it in a few
+              We&apos;re validating your payment now. If this page doesn&apos;t refresh automatically, you can revisit it in a few
               seconds. Session: {sessionId}
             </p>
-            {processingNote && <p className="text-sm text-muted">{processingNote}</p>}
+            {note && <p className="text-sm text-muted">{note}</p>}
             <div className="pt-4">
               <Link href="/" className="text-sm underline underline-offset-4">
                 Continue browsing
+              </Link>
+            </div>
+          </div>
+        </main>
+      );
+    }
+    if (lookupError) {
+      return (
+        <main className="min-h-screen bg-background px-4 pb-20 pt-10 sm:px-6 md:px-8">
+          <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-border bg-surface p-6 text-center shadow-[var(--shadow-soft)]">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted">Order lookup</p>
+            <h1 className="font-display text-3xl">Unable to load order</h1>
+            <p className="text-sm text-muted">{lookupError}</p>
+            <div className="pt-4">
+              <Link href="/track-order" className="text-sm underline underline-offset-4">
+                Try tracking again
               </Link>
             </div>
           </div>
@@ -157,12 +190,12 @@ export default async function OrderSuccessPage({ searchParams }: Props) {
           <p className="text-xs uppercase tracking-[0.2em] text-muted">Thank you</p>
           <h1 className="font-display text-3xl">Order confirmed</h1>
           <p className="text-sm text-muted">
-            Order {order.orderNumber} · {order.email} · {format(new Date(order.createdAt ?? new Date()), "PP")}
+            Order {order.orderNumber} | {order.email} | {format(new Date(order.createdAt ?? new Date()), "PP")}
           </p>
         </div>
 
         <div className="rounded-xl border border-border bg-contrast px-4 py-3 text-sm text-muted">
-          We’ve sent a receipt to your email. You can track your shipment below.
+          We&apos;ve sent a receipt to your email. You can track your shipment below.
         </div>
 
         <div className="divide-y divide-border rounded-xl border border-border">

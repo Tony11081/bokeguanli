@@ -116,8 +116,10 @@ export async function getProductBySlug(slug: string): Promise<ProductWithRelatio
         category: true,
       },
     });
-  } catch {
-    if (isProd) return null;
+  } catch (error) {
+    if (isProd) {
+      throw error;
+    }
     const fallback = filterMockProducts({}).find((p) => p.slug === slug);
     return fallback ?? null;
   }

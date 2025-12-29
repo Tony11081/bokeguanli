@@ -1,5 +1,4 @@
 import type { Prisma, Product } from "@prisma/client";
-import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createOrder } from "@/lib/data/orders";
 import { filterMockProducts } from "@/lib/data/products";
@@ -7,6 +6,7 @@ import { mockOrder } from "@/lib/data/mock-orders";
 import { prisma } from "@/lib/prisma";
 import { isProd } from "@/lib/utils/env";
 import { STRIPE_API_VERSION, generateOrderNumber } from "@/lib/utils/stripe";
+import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning, maskEmail } from "@/lib/utils/api";
 
 type CheckoutItem = {
   productId: string;
@@ -30,11 +30,19 @@ const ALLOWED_COUNTRIES: Stripe.Checkout.SessionCreateParams.ShippingAddressColl
 ];
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as CheckoutPayload;
+  const ctx = createApiContext(request);
+  let body: CheckoutPayload;
+  try {
+    body = (await request.json()) as CheckoutPayload;
+  } catch {
+    logApiWarning(ctx, 400, { reason: "invalid_json" });
+    return jsonError("Invalid request body", 400, ctx);
+  }
   const { items, address, shipping } = body ?? {};
 
   if (!Array.isArray(items) || items.length === 0) {
-    return NextResponse.json({ error: "Bag is empty" }, { status: 400 });
+    logApiWarning(ctx, 400, { reason: "empty_bag" });
+    return jsonError("Bag is empty", 400, ctx);
   }
 
   const normalizedItems: CheckoutItem[] = items
@@ -45,7 +53,8 @@ export async function POST(request: Request) {
     .filter((item: CheckoutItem) => !!item.productId);
 
   if (normalizedItems.length === 0) {
-    return NextResponse.json({ error: "Products are missing from the request" }, { status: 400 });
+    logApiWarning(ctx, 400, { reason: "missing_products" });
+    return jsonError("Products are missing from the request", 400, ctx);
   }
 
   const siteUrl =
@@ -53,17 +62,25 @@ export async function POST(request: Request) {
     request.headers.get("origin") ??
     (isProd ? null : "http://localhost:3000");
   if (!siteUrl) {
-    return NextResponse.json({ error: "Site URL is not configured" }, { status: 500 });
+    logApiError(ctx, 500, new Error("Site URL not configured"));
+    return jsonError("Site URL is not configured", 500, ctx);
   }
   const orderNumber = generateOrderNumber();
   const stripeSecret = process.env.STRIPE_SECRET_KEY;
 
   if (!stripeSecret) {
     if (isProd) {
-      return NextResponse.json({ error: "Stripe secret missing" }, { status: 500 });
+      logApiError(ctx, 500, new Error("Stripe secret missing"));
+      return jsonError("Stripe secret missing", 500, ctx);
     }
     const order = await mockCreateOrder(normalizedItems, { address, shipping, orderNumber });
-    return NextResponse.json({ orderNumber: order.orderNumber });
+    logApiWarning(ctx, 200, {
+      orderNumber,
+      items: normalizedItems.length,
+      email: maskEmail(address?.email),
+      fallback: "mock",
+    });
+    return jsonOk({ orderNumber: order.orderNumber }, ctx);
   }
 
   try {
@@ -76,7 +93,8 @@ export async function POST(request: Request) {
     });
 
     if (dbProducts.length !== uniqueProductIds.length) {
-      return NextResponse.json({ error: "One or more products are unavailable" }, { status: 400 });
+      logApiWarning(ctx, 400, { reason: "product_unavailable" });
+      return jsonError("One or more products are unavailable", 400, ctx);
     }
 
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = normalizedItems.map((item) => {
@@ -148,11 +166,20 @@ export async function POST(request: Request) {
       throw new Error("Stripe session missing URL");
     }
 
-    return NextResponse.json({ url: session.url });
+    logApiSuccess(ctx, 200, {
+      orderNumber,
+      items: normalizedItems.length,
+      email: maskEmail(address?.email),
+    });
+    return jsonOk({ url: session.url }, ctx);
   } catch (error) {
-    console.error("Stripe checkout error", error);
     const message = error instanceof Error ? error.message : "Unable to start checkout";
-    return NextResponse.json({ error: message }, { status: 500 });
+    logApiError(ctx, 500, error, {
+      orderNumber,
+      items: normalizedItems.length,
+      email: maskEmail(address?.email),
+    });
+    return jsonError(message, 500, ctx);
   }
 }
 

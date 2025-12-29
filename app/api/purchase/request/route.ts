@@ -1,10 +1,18 @@
 import { OrderStatus } from "@prisma/client";
-import { NextResponse } from "next/server";
 import { createOrder } from "@/lib/data/orders";
 import { prisma } from "@/lib/prisma";
 import { isInvoiceMode } from "@/lib/utils/env";
 import { generateRequestNumber, safeJson } from "@/lib/utils/stripe";
 import { sendEmail } from "@/lib/email";
+import {
+  createApiContext,
+  jsonError,
+  jsonOk,
+  logApiError,
+  logApiSuccess,
+  logApiWarning,
+  maskEmail,
+} from "@/lib/utils/api";
 
 type RequestBody = {
   items: Array<{ productId: string; quantity: number }>;
@@ -21,16 +29,27 @@ type RequestBody = {
 };
 
 export async function POST(request: Request) {
+  const ctx = createApiContext(request);
   if (!isInvoiceMode) {
-    return NextResponse.json({ error: "Invoice mode disabled" }, { status: 400 });
+    logApiWarning(ctx, 400, { reason: "invoice_mode_disabled" });
+    return jsonError("Invoice mode disabled", 400, ctx);
   }
 
-  const body = (await request.json()) as RequestBody;
+  let body: RequestBody;
+  try {
+    body = (await request.json()) as RequestBody;
+  } catch {
+    logApiWarning(ctx, 400, { reason: "invalid_json" });
+    return jsonError("Invalid request body", 400, ctx);
+  }
+
   if (!body?.items?.length) {
-    return NextResponse.json({ error: "Bag is empty" }, { status: 400 });
+    logApiWarning(ctx, 400, { reason: "empty_bag" });
+    return jsonError("Bag is empty", 400, ctx);
   }
   if (!body.email || !body.cardholderName || !body.billingCountry) {
-    return NextResponse.json({ error: "Email, cardholder name, and billing country are required" }, { status: 400 });
+    logApiWarning(ctx, 400, { reason: "missing_fields", email: maskEmail(body.email) });
+    return jsonError("Email, cardholder name, and billing country are required", 400, ctx);
   }
 
   try {
@@ -41,7 +60,8 @@ export async function POST(request: Request) {
     });
 
     if (dbProducts.length !== uniqueProductIds.length) {
-      return NextResponse.json({ error: "One or more products are unavailable" }, { status: 400 });
+      logApiWarning(ctx, 400, { reason: "product_unavailable", count: dbProducts.length });
+      return jsonError("One or more products are unavailable", 400, ctx);
     }
 
     const subtotal = body.items.reduce((sum, item) => {
@@ -91,7 +111,8 @@ export async function POST(request: Request) {
       },
     });
 
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? request.headers.get("origin") ?? "http://localhost:3000";
+    const siteUrl =
+      process.env.NEXT_PUBLIC_SITE_URL ?? request.headers.get("origin") ?? "http://localhost:3000";
     const trackUrl = `${siteUrl}/track-order?orderNumber=${order.orderNumber}&email=${encodeURIComponent(order.email)}`;
 
     await sendEmail({
@@ -99,22 +120,27 @@ export async function POST(request: Request) {
       subject: "We received your request",
       text: `Your request ${order.orderNumber} has been received. We will send a secure payment link shortly.\nTrack: ${trackUrl}`,
       html: `
-        <p>Thank you. We’ve received your request.</p>
+        <p>Thank you. We have received your request.</p>
         <p><strong>Reference:</strong> ${order.orderNumber}</p>
         <p><strong>Email:</strong> ${order.email}</p>
         <p><strong>Items:</strong></p>
         <ul>
           ${order.items
-            .map((item) => `<li>${item.qty} × ${item.titleSnapshot ?? ""} — ${item.currency} ${item.price}</li>`)
+            .map((item) => `<li>${item.qty} x ${item.titleSnapshot ?? ""} - ${item.currency} ${item.price}</li>`)
             .join("")}
         </ul>
         <p><a href="${trackUrl}">Track your request</a></p>
       `,
     });
 
-    return NextResponse.json({ orderNumber: order.orderNumber });
+    logApiSuccess(ctx, 200, {
+      orderNumber: order.orderNumber,
+      email: maskEmail(order.email),
+      items: body.items.length,
+    });
+    return jsonOk({ orderNumber: order.orderNumber }, ctx);
   } catch (error) {
-    console.error("Invoice request error", error);
-    return NextResponse.json({ error: "Unable to submit request" }, { status: 500 });
+    logApiError(ctx, 500, error, { email: maskEmail(body.email), items: body.items?.length ?? 0 });
+    return jsonError("Unable to submit request", 500, ctx);
   }
 }

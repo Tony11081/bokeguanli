@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatPrice } from "@/lib/utils/format";
+import { useToast } from "@/lib/hooks/useToast";
 
 type RequestItem = {
   id: string;
@@ -23,6 +24,8 @@ export function RequestsClient() {
   const [selected, setSelected] = useState<RequestItem | null>(null);
   const [link, setLink] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     const saved = localStorage.getItem("uootd-admin-token");
@@ -36,12 +39,24 @@ export function RequestsClient() {
       const res = await fetch("/api/purchase/requests", {
         headers: token ? { "x-admin-token": token } : undefined,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Unable to load requests");
-      setRequests(data.requests);
+      const data = (await res.json().catch(() => null)) as
+        | { requests?: RequestItem[]; error?: string; message?: string; requestId?: string }
+        | null;
+      if (!res.ok) {
+        const message = data?.message ?? data?.error ?? "Unable to load requests";
+        const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+        throw new Error(`${message}${requestId}`);
+      }
+      setRequests(data?.requests ?? []);
       localStorage.setItem("uootd-admin-token", token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load requests");
+      const message = err instanceof Error ? err.message : "Unable to load requests";
+      setError(message);
+      toast({
+        title: "Unable to load requests",
+        description: message,
+        variant: "error",
+      });
     } finally {
       setLoading(false);
     }
@@ -51,6 +66,7 @@ export function RequestsClient() {
     if (!selected) return;
     setMessage(null);
     setError(null);
+    setSending(true);
     try {
       const res = await fetch("/api/purchase/link", {
         method: "POST",
@@ -64,13 +80,32 @@ export function RequestsClient() {
           paymentLinkUrl: link,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Unable to send link");
+      const data = (await res.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; message?: string; requestId?: string }
+        | null;
+      if (!res.ok) {
+        const message = data?.message ?? data?.error ?? "Unable to send link";
+        const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+        throw new Error(`${message}${requestId}`);
+      }
       setMessage("Payment link sent");
       setLink("");
+      toast({
+        title: "Payment link sent",
+        description: selected.orderNumber,
+        variant: "success",
+      });
       await fetchRequests();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to send link");
+      const message = err instanceof Error ? err.message : "Unable to send link";
+      setError(message);
+      toast({
+        title: "Unable to send link",
+        description: message,
+        variant: "error",
+      });
+    } finally {
+      setSending(false);
     }
   };
 
@@ -147,7 +182,7 @@ export function RequestsClient() {
                 {selectedItems.map((item) => (
                   <li key={item.id} className="flex items-center justify-between">
                     <span>
-                      {item.qty} × {item.titleSnapshot}
+                      {item.qty} x {item.titleSnapshot}
                     </span>
                     <span className="text-muted">
                       {formatPrice(Number(item.price), item.currency ?? "USD")}
@@ -164,7 +199,12 @@ export function RequestsClient() {
                 value={link}
                 onChange={(e) => setLink(e.target.value)}
               />
-              <Button className="w-full rounded-full" onClick={submitLink} disabled={!link.trim()}>
+              <Button
+                className="w-full rounded-full"
+                onClick={submitLink}
+                disabled={!link.trim() || sending}
+                loading={sending}
+              >
                 Send payment link
               </Button>
               <p className="text-xs text-muted">

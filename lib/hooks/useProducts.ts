@@ -6,10 +6,15 @@ import type { ProductWithRelations } from "@/lib/data/products";
 async function fetchProducts(queryString: string) {
   const res = await fetch(`/api/products${queryString}`);
   if (!res.ok) {
-    throw new Error("Unable to load products");
+    const data = (await res.json().catch(() => null)) as
+      | { message?: string; error?: string; requestId?: string }
+      | null;
+    const message = data?.message ?? data?.error ?? "Unable to load products";
+    const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+    throw new Error(`${message}${requestId}`);
   }
-  const json = (await res.json()) as { products: ProductWithRelations[] };
-  return json.products;
+  const json = (await res.json().catch(() => null)) as { products?: ProductWithRelations[] } | null;
+  return json?.products ?? [];
 }
 
 export function useProducts(params?: {

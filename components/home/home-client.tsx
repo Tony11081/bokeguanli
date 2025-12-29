@@ -2,7 +2,7 @@
 
 import { format } from "date-fns";
 import type { Category } from "@prisma/client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Filter } from "lucide-react";
 import { MasonryGrid } from "@/components/home/masonry-grid";
 import { Tabs } from "@/components/home/tabs";
@@ -13,6 +13,7 @@ import { HomeHero } from "@/components/home/home-hero";
 import { useProducts } from "@/lib/hooks/useProducts";
 import { cn } from "@/lib/utils/cn";
 import { Chip } from "@/components/ui/chip";
+import { useToast } from "@/lib/hooks/useToast";
 
 type HomeClientProps = {
   categories: Category[];
@@ -49,6 +50,7 @@ export function HomeClient({ categories, stats }: HomeClientProps) {
     maxPrice: "",
     availability: false,
   });
+  const { toast } = useToast();
 
   const queryParams = useMemo(() => {
     const minPrice = filters.minPrice ? Number(filters.minPrice) : null;
@@ -67,7 +69,17 @@ export function HomeClient({ categories, stats }: HomeClientProps) {
     };
   }, [filters, sort, tab]);
 
-  const { data: products = [], isFetching } = useProducts(queryParams);
+  const { data: products = [], isFetching, isError, error, refetch } = useProducts(queryParams);
+
+  useEffect(() => {
+    if (!isError) return;
+    const message = error instanceof Error ? error.message : "Unable to load products.";
+    toast({
+      title: "Products unavailable",
+      description: message,
+      variant: "error",
+    });
+  }, [error, isError, toast]);
 
   const lastUpdated = stats.lastUpdated ? format(new Date(stats.lastUpdated), "MMM d, yyyy") : "Today";
   const activeFilterCount =
@@ -84,9 +96,9 @@ export function HomeClient({ categories, stats }: HomeClientProps) {
         <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-muted">
             <span className="font-semibold text-ink">New {stats.newCount.toLocaleString()}</span>
-            <span className="text-muted">•</span>
+            <span className="text-muted">|</span>
             <span>Total {stats.total.toLocaleString()}</span>
-            <span className="text-muted">•</span>
+            <span className="text-muted">|</span>
             <span>Updated {lastUpdated}</span>
           </div>
         </div>
@@ -149,6 +161,21 @@ export function HomeClient({ categories, stats }: HomeClientProps) {
             >
               Clear all
             </button>
+          </div>
+        )}
+
+        {isError && (
+          <div className="mx-4 mb-4 rounded-lg border border-border bg-contrast px-4 py-3 text-sm text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>Unable to load products right now.</span>
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="text-xs uppercase tracking-[0.18em] text-ink underline underline-offset-4"
+              >
+                Retry
+              </button>
+            </div>
           </div>
         )}
 

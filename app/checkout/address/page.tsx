@@ -2,7 +2,7 @@ import { AddressForm } from "@/components/checkout/address-form";
 import { CheckoutSummary } from "@/components/checkout/checkout-summary";
 
 export const metadata = {
-  title: "Checkout · Address | UOOTD",
+  title: "Checkout - Address | UOOTD",
 };
 
 export default function CheckoutAddressPage() {

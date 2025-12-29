@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatPrice } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
+import { useToast } from "@/lib/hooks/useToast";
 
 type ShipmentHistoryEntry = {
   timestamp?: string;
@@ -51,6 +52,7 @@ export function TrackOrderClient({ initialOrderNumber = "", initialEmail = "" }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<TrackedOrder | null>(null);
+  const { toast } = useToast();
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -64,15 +66,30 @@ export function TrackOrderClient({ initialOrderNumber = "", initialEmail = "" }:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderNumber, email }),
       });
-      const data = await response.json();
+      const data = (await response.json().catch(() => null)) as
+        | { order?: TrackedOrder; error?: string; message?: string; requestId?: string }
+        | null;
       if (!response.ok || !data?.order) {
-        setError(data?.error ?? "Order not found");
+        const message = data?.message ?? data?.error ?? "Order not found";
+        const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+        const finalMessage = `${message}${requestId}`;
+        setError(finalMessage);
+        toast({
+          title: "Unable to find order",
+          description: finalMessage,
+          variant: "error",
+        });
         return;
       }
       setOrder(data.order as TrackedOrder);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unable to look up this order right now.";
       setError(message);
+      toast({
+        title: "Lookup failed",
+        description: message,
+        variant: "error",
+      });
     } finally {
       setLoading(false);
     }
@@ -82,7 +99,7 @@ export function TrackOrderClient({ initialOrderNumber = "", initialEmail = "" }:
   const history = Array.isArray(shipment?.statusHistory)
     ? (shipment?.statusHistory as ShipmentHistoryEntry[])
     : [];
-  const sortedHistory = history.sort(
+  const sortedHistory = [...history].sort(
     (a, b) =>
       new Date(b.timestamp ?? "").getTime() -
       new Date(a.timestamp ?? "").getTime(),
@@ -130,7 +147,7 @@ export function TrackOrderClient({ initialOrderNumber = "", initialEmail = "" }:
           <Button type="submit" size="lg" className="rounded-full" loading={loading} disabled={!orderNumber || !email}>
             <Search className="mr-2 h-4 w-4" /> Track order
           </Button>
-          <p className="text-xs text-muted">Secure lookup · Email must match your receipt</p>
+          <p className="text-xs text-muted">Secure lookup | Email must match your receipt</p>
         </div>
       </form>
 
@@ -153,7 +170,7 @@ export function TrackOrderClient({ initialOrderNumber = "", initialEmail = "" }:
                 </Badge>
               </div>
               <p className="text-sm text-muted">
-                Placed {order.createdAt ? format(new Date(order.createdAt), "PPP") : "—"}
+                Placed {order.createdAt ? format(new Date(order.createdAt), "PPP") : "-"}
               </p>
             </div>
             {shipment?.trackingNumber && (

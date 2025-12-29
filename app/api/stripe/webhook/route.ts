@@ -1,22 +1,25 @@
-import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createOrder } from "@/lib/data/orders";
 import { prisma } from "@/lib/prisma";
 import { isProd } from "@/lib/utils/env";
 import { STRIPE_API_VERSION, safeJson } from "@/lib/utils/stripe";
+import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
 
 export async function POST(request: Request) {
+  const ctx = createApiContext(request);
   const stripeSecret = process.env.STRIPE_SECRET_KEY;
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!stripeSecret || !webhookSecret) {
     const message = "Stripe webhook secret missing";
-    return NextResponse.json({ error: message }, { status: 500 });
+    logApiError(ctx, 500, new Error(message));
+    return jsonError(message, 500, ctx);
   }
 
   const rawBody = await request.text();
   const sig = request.headers.get("stripe-signature");
   if (!sig) {
-    return NextResponse.json({ error: "Missing Stripe signature" }, { status: 400 });
+    logApiWarning(ctx, 400, { reason: "missing_signature" });
+    return jsonError("Missing Stripe signature", 400, ctx);
   }
 
   try {
@@ -48,7 +51,8 @@ export async function POST(request: Request) {
       // Prevent duplicate creation
       const existing = await prisma.order.findFirst({ where: { stripeSessionId: session.id } });
       if (existing) {
-        return NextResponse.json({ received: true });
+        logApiSuccess(ctx, 200, { event: event.type, sessionId: session.id, duplicate: true });
+        return jsonOk({ received: true }, ctx);
       }
 
       const orderItems = lineItems.data.map((item) => ({
@@ -90,12 +94,14 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ received: true });
+    logApiSuccess(ctx, 200, { event: event.type });
+    return jsonOk({ received: true }, ctx);
   } catch (err) {
-    console.error("Stripe webhook error", err);
     if (!isProd) {
-      return NextResponse.json({ error: "Webhook failed", details: String(err) }, { status: 400 });
+      logApiError(ctx, 400, err);
+      return jsonError("Webhook failed", 400, ctx, { details: String(err) });
     }
-    return NextResponse.json({ error: "Webhook failed" }, { status: 400 });
+    logApiError(ctx, 400, err);
+    return jsonError("Webhook failed", 400, ctx);
   }
 }

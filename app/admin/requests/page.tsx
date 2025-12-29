@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { RequestsClient } from "@/components/admin/requests-client";
 
 export const metadata = {
-  title: "Admin · Requests | UOOTD",
+  title: "Admin - Requests | UOOTD",
 };
 
 export default function AdminRequestsPage() {
@@ -16,7 +16,7 @@ export default function AdminRequestsPage() {
             Paste a PayPal invoice URL or hosted payment link. Protected by admin token.
           </p>
         </div>
-        <Suspense fallback={<div className="text-sm text-muted">Loading…</div>}>
+        <Suspense fallback={<div className="text-sm text-muted">Loading...</div>}>
           <RequestsClient />
         </Suspense>
       </div>

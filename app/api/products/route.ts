@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
 import { filterMockProducts, getProducts, searchProducts, type ProductSort } from "@/lib/data/products";
 import { isProd } from "@/lib/utils/env";
+import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
 
 export const revalidate = 0;
 
 export async function GET(request: Request) {
+  const ctx = createApiContext(request);
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q");
   const category = searchParams.get("category");
@@ -30,11 +31,27 @@ export async function GET(request: Request) {
           availability: availability === "in_stock" ? "in_stock" : null,
         });
 
-    return NextResponse.json({ products });
+    logApiSuccess(ctx, 200, {
+      q,
+      category,
+      tag,
+      sort,
+      isNew,
+      limit,
+      count: products.length,
+    });
+    return jsonOk({ products }, ctx);
   } catch (error) {
-    console.warn("Products API falling back to mock data because Prisma is unavailable.", error);
     if (isProd) {
-      return NextResponse.json({ error: "Unable to load products" }, { status: 500 });
+      logApiError(ctx, 500, error, {
+        q,
+        category,
+        tag,
+        sort,
+        isNew,
+        limit,
+      });
+      return jsonError("Unable to load products", 500, ctx);
     }
     const products = q
       ? filterMockProducts({ limit, tag: q })
@@ -48,6 +65,17 @@ export async function GET(request: Request) {
           maxPrice: maxPrice ? Number(maxPrice) : null,
           availability: availability === "in_stock" ? "in_stock" : null,
         });
-    return NextResponse.json({ products });
+    logApiWarning(ctx, 200, {
+      q,
+      category,
+      tag,
+      sort,
+      isNew,
+      limit,
+      count: products.length,
+      fallback: "mock",
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return jsonOk({ products }, ctx);
   }
 }

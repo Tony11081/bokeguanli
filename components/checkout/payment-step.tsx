@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useBagStore } from "@/lib/state/bag-store";
 import { useCheckoutStore } from "@/lib/state/checkout-store";
 import { isInvoiceModeClient } from "@/lib/utils/payment-mode";
+import { useToast } from "@/lib/hooks/useToast";
 
 export function PaymentStep() {
   const router = useRouter();
@@ -13,6 +14,7 @@ export function PaymentStep() {
   const address = useCheckoutStore((s) => s.address);
   const shipping = useCheckoutStore((s) => s.shipping);
   const [loading, setLoading] = useState(false);
+  const { toast } = useToast();
 
   const handleCheckout = async () => {
     setLoading(true);
@@ -22,19 +24,29 @@ export function PaymentStep() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items, address, shipping }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Unable to create checkout session");
+      const data = (await res.json().catch(() => null)) as
+        | { url?: string; orderNumber?: string; error?: string; message?: string; requestId?: string }
+        | null;
+      if (!res.ok) {
+        const message = data?.message ?? data?.error ?? "Unable to create checkout session";
+        const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+        throw new Error(`${message}${requestId}`);
+      }
 
-      if (data.url) {
+      if (data?.url) {
         window.location.href = data.url;
-      } else if (data.orderNumber) {
+      } else if (data?.orderNumber) {
         router.push(`/order/success?orderNumber=${data.orderNumber}`);
       } else {
         router.push("/order/success");
       }
     } catch (err) {
-      console.error(err);
-      alert("Checkout is not available right now. Please try again later.");
+      const message = err instanceof Error ? err.message : "Checkout is not available right now.";
+      toast({
+        title: "Checkout unavailable",
+        description: message,
+        variant: "error",
+      });
     } finally {
       setLoading(false);
     }
@@ -49,7 +61,7 @@ export function PaymentStep() {
       ) : (
         <>
           <div className="rounded-xl border border-border bg-contrast px-4 py-3 text-sm text-muted">
-            Stripe Checkout will open in a secure window. We’ll email your receipt after payment.
+            Stripe Checkout will open in a secure window. We&apos;ll email your receipt after payment.
           </div>
           <Button
             size="lg"
@@ -60,6 +72,11 @@ export function PaymentStep() {
           >
             Proceed to payment
           </Button>
+          {(!address || !shipping || items.length === 0) && (
+            <p className="text-xs text-muted">
+              Add items, enter address, and choose shipping before continuing.
+            </p>
+          )}
         </>
       )}
     </div>

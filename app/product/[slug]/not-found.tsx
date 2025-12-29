@@ -7,7 +7,7 @@ export default function NotFound() {
         <p className="text-xs uppercase tracking-[0.2em] text-muted">Product</p>
         <h1 className="font-display text-2xl">Not found</h1>
         <p className="text-sm text-muted">
-          The product you’re looking for isn’t available. Browse the latest arrivals instead.
+          The product you&apos;re looking for isn&apos;t available. Browse the latest arrivals instead.
         </p>
         <Link href="/" className="text-sm font-medium underline underline-offset-4">
           Back to home

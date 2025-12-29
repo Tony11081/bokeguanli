@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import { BottomNav } from "@/components/layout/bottom-nav";
+import { Toaster } from "@/components/ui/toaster";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -38,6 +39,7 @@ export default function RootLayout({
             <div className="pb-20 md:pb-0">{children}</div>
             <BottomNav />
           </div>
+          <Toaster />
         </Providers>
       </body>
     </html>

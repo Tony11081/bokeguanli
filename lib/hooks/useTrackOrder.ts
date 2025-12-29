@@ -22,11 +22,16 @@ async function trackOrder(payload: TrackOrderPayload) {
   }
 
   if (!res.ok) {
-    throw new Error("Unable to find order");
+    const data = (await res.json().catch(() => null)) as
+      | { message?: string; error?: string; requestId?: string }
+      | null;
+    const message = data?.message ?? data?.error ?? "Unable to find order";
+    const requestId = data?.requestId ? ` (ref: ${data.requestId})` : "";
+    throw new Error(`${message}${requestId}`);
   }
 
-  const json = (await res.json()) as { order?: OrderWithRelations };
-  return json.order ?? null;
+  const json = (await res.json().catch(() => null)) as { order?: OrderWithRelations } | null;
+  return json?.order ?? null;
 }
 
 export function useTrackOrder() {

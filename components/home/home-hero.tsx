@@ -1,8 +1,11 @@
+"use client";
+
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Heart, Search, Share2, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { useToast } from "@/lib/hooks/useToast";
 
 type HeroProps = {
   stats: {
@@ -14,6 +17,7 @@ type HeroProps = {
 };
 
 export function HomeHero({ stats, overlay }: HeroProps) {
+  const { toast } = useToast();
   const updatedLabel = stats.lastUpdated
     ? `Updated ${formatDistanceToNow(stats.lastUpdated, { addSuffix: true })}`
     : "Updated today";
@@ -36,6 +40,13 @@ export function HomeHero({ stats, overlay }: HeroProps) {
         <div className="flex items-center justify-between text-surface">
           <button
             type="button"
+            onClick={() =>
+              toast({
+                title: "Theme toggle",
+                description: "Dark mode will be available soon.",
+                variant: "info",
+              })
+            }
             className="rounded-full bg-black/40 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.18em] shadow-[var(--shadow-float)] backdrop-blur-md"
           >
             Toggle Dark Mode
@@ -69,12 +80,12 @@ export function HomeHero({ stats, overlay }: HeroProps) {
             <strong className="text-surface">{stats.newCount}</strong>
             <span>New</span>
           </span>
-          <span className="text-surface/50">•</span>
+          <span className="text-surface/50">|</span>
           <span className="flex items-center gap-1">
             <strong className="text-surface">{stats.total}</strong>
             <span>Total</span>
           </span>
-          <span className="text-surface/50">•</span>
+          <span className="text-surface/50">|</span>
           <span>{updatedLabel}</span>
         </div>
       </div>

@@ -3,14 +3,26 @@
 import Link from "next/link";
 import { Search, Share2, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { useToast } from "@/lib/hooks/useToast";
 
 export function Header({ className }: { className?: string }) {
+  const { toast } = useToast();
   return (
     <header
       className={cn("absolute inset-x-0 top-0 z-40 px-4 py-3 sm:px-6 md:px-8", className)}
     >
       <div className="mx-auto flex max-w-5xl items-center justify-between">
-        <button className="rounded-full bg-black/40 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.18em] text-white shadow-[var(--shadow-float)] backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() =>
+            toast({
+              title: "Theme toggle",
+              description: "Dark mode will be available soon.",
+              variant: "info",
+            })
+          }
+          className="rounded-full bg-black/40 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.18em] text-white shadow-[var(--shadow-float)] backdrop-blur-md"
+        >
           Toggle Dark Mode
         </button>
         <div className="flex items-center gap-2 text-white">

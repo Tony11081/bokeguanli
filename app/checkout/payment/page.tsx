@@ -2,7 +2,7 @@ import { CheckoutSummary } from "@/components/checkout/checkout-summary";
 import { PaymentStep } from "@/components/checkout/payment-step";
 
 export const metadata = {
-  title: "Checkout · Payment | UOOTD",
+  title: "Checkout - Payment | UOOTD",
 };
 
 export default function CheckoutPaymentPage() {

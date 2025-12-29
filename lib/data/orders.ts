@@ -39,9 +39,12 @@ export async function getOrderByNumberAndEmail(
         },
       },
     });
-  } catch {
+  } catch (error) {
     if (!isProd && orderNumber === mockOrder.orderNumber && email.trim().toLowerCase() === mockOrder.email.toLowerCase()) {
       return mockOrder as unknown as OrderWithRelations;
+    }
+    if (isProd) {
+      throw error;
     }
     return null;
   }

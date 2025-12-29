@@ -75,10 +75,10 @@ export function ProductCard({ product, className, href, showBadges = true }: Pro
         <Price amount={price} currency={product.currency} className="text-sm font-medium" />
         <h3 className="font-display text-lg leading-[1.2] line-clamp-2">{product.titleEn}</h3>
         <p className="text-[12px] uppercase tracking-[0.18em] text-muted">
-          {meta ?? product.category?.nameEn ?? "—"}
+          {meta ?? product.category?.nameEn ?? "Product"}
         </p>
         <p className="text-[12px] text-muted">
-          <span className="mr-1 text-[16px] align-middle">•</span>
+          <span className="mr-1 text-[16px] align-middle">|</span>
           {availabilityLabel}
         </p>
       </div>

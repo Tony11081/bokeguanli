@@ -16,6 +16,7 @@ Copy `.env.example` to `.env` and fill:
 - `PAYMENT_MODE` (`invoice` default, set to `stripe` to enable Stripe checkout UI)
 - `NEXT_PUBLIC_PAYMENT_MODE` (same as above for client toggles)
 - Optional: `ADMIN_PAYMENT_LINK_TOKEN` to allow setting hosted payment links via API
+- Optional: `ADMIN_PASSWORD` to enable password sign-in for admins
 - SMTP (for request and payment-link emails): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SUPPORT_EMAIL`
 - Admin access allowlist: `ADMIN_EMAILS` (comma-separated)
 - Optional: Google/Email auth, S3 storage, PayPal keys
@@ -58,6 +59,7 @@ stripe trigger checkout.session.completed
 
 ## Admin console
 - Visit `/admin` after signing in with an email listed in `ADMIN_EMAILS`.
+- Admin password sign-in is enabled when `ADMIN_PASSWORD` + `ADMIN_EMAILS` are set.
 - Products: `/admin/products` (bulk actions + CSV import).
 - Discounts: `/admin/discounts`.
 - Orders: `/admin/orders` (status updates + CSV export).

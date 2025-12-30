@@ -25,6 +25,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
     const googleEnabled = Boolean(
       process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
     );
+    const passwordEnabled = Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_EMAILS);
 
     return (
       <main className="min-h-screen bg-background px-4 pb-20 pt-10 sm:px-6 md:px-8">
@@ -39,6 +40,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
               callbackUrl={callbackUrl}
               emailEnabled={emailEnabled}
               googleEnabled={googleEnabled}
+              passwordEnabled={passwordEnabled}
             />
           </div>
         </div>

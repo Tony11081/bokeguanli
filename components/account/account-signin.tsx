@@ -10,12 +10,20 @@ type AccountSignInProps = {
   callbackUrl: string;
   emailEnabled: boolean;
   googleEnabled: boolean;
+  passwordEnabled: boolean;
 };
 
-export function AccountSignIn({ callbackUrl, emailEnabled, googleEnabled }: AccountSignInProps) {
+export function AccountSignIn({
+  callbackUrl,
+  emailEnabled,
+  googleEnabled,
+  passwordEnabled,
+}: AccountSignInProps) {
   const [email, setEmail] = useState("");
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
+  const [password, setPassword] = useState("");
+  const [loadingPassword, setLoadingPassword] = useState(false);
   const toast = useToast();
 
   const handleEmailSignIn = async () => {
@@ -59,8 +67,63 @@ export function AccountSignIn({ callbackUrl, emailEnabled, googleEnabled }: Acco
     }
   };
 
+  const handlePasswordSignIn = async () => {
+    if (!passwordEnabled) {
+      toast.error("Password sign-in is not configured");
+      return;
+    }
+    if (!password.trim()) {
+      toast.error("Enter your password to continue");
+      return;
+    }
+    setLoadingPassword(true);
+    try {
+      const result = await signIn("credentials", {
+        password: password.trim(),
+        callbackUrl,
+        redirect: false,
+      });
+      if (result?.error) {
+        const message = result.error === "CredentialsSignin" ? "Invalid password" : result.error;
+        throw new Error(message);
+      }
+      toast.success("Signed in");
+      window.location.href = result?.url ?? callbackUrl;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to sign in");
+    } finally {
+      setLoadingPassword(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
+      <div className="space-y-3 rounded-xl border border-border bg-contrast px-4 py-4">
+        <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-muted">
+          <span>Admin access</span>
+          <span>Password</span>
+        </div>
+        <Input
+          label="Admin password"
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder="Enter admin password"
+        />
+        <Button
+          type="button"
+          className="w-full rounded-full"
+          onClick={handlePasswordSignIn}
+          loading={loadingPassword}
+          disabled={!passwordEnabled}
+        >
+          Sign in with password
+        </Button>
+        {!passwordEnabled && (
+          <p className="text-xs text-muted">Password sign-in is not configured yet.</p>
+        )}
+      </div>
+
       <div className="space-y-3">
         <Input
           label="Email"

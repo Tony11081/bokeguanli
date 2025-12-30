@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthSession } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/utils/format";
@@ -33,18 +34,13 @@ export default async function WishlistPage() {
     );
   }
 
-  let items: Array<{
-    id: string;
-    product: {
-      id: string;
-      slug: string;
-      titleEn: string;
-      price: string;
-      currency: string;
-      images: Array<{ url: string; alt?: string | null }>;
-      category?: { nameEn: string } | null;
+  type WishlistItemWithProduct = Prisma.WishlistItemGetPayload<{
+    include: {
+      product: { include: { images: true; category: true } };
     };
-  }> = [];
+  }>;
+
+  let items: WishlistItemWithProduct[] = [];
   let hasError = false;
 
   try {

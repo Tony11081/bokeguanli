@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Heart, Search, Share2, ShoppingBag } from "lucide-react";
@@ -52,16 +53,16 @@ export function HomeHero({ stats, overlay }: HeroProps) {
             Toggle Dark Mode
           </button>
           <div className="flex items-center gap-3">
-            <IconCircle>
+            <IconCircle href="/search" label="Search">
               <Search size={16} />
             </IconCircle>
-            <IconCircle>
+            <IconCircle href="/share" label="Share">
               <Share2 size={16} />
             </IconCircle>
-            <IconCircle>
+            <IconCircle href="/wishlist" label="Wishlist">
               <Heart size={16} />
             </IconCircle>
-            <IconCircle>
+            <IconCircle href="/bag" label="Bag">
               <ShoppingBag size={16} />
             </IconCircle>
           </div>
@@ -93,14 +94,24 @@ export function HomeHero({ stats, overlay }: HeroProps) {
   );
 }
 
-function IconCircle({ children }: { children: ReactNode }) {
+function IconCircle({
+  children,
+  href,
+  label,
+}: {
+  children: ReactNode;
+  href: string;
+  label: string;
+}) {
   return (
-    <span
+    <Link
+      href={href}
+      aria-label={label}
       className={cn(
-        "flex h-9 w-9 items-center justify-center rounded-full bg-black/35 text-surface shadow-[var(--shadow-float)] backdrop-blur-md",
+        "flex h-9 w-9 items-center justify-center rounded-full bg-black/35 text-surface shadow-[var(--shadow-float)] backdrop-blur-md transition hover:bg-black/50",
       )}
     >
       {children}
-    </span>
+    </Link>
   );
 }

@@ -76,11 +76,12 @@ export function AccountSignIn({
       toast.error("Enter your password to continue");
       return;
     }
+    const adminTarget = callbackUrl.startsWith("/admin") ? callbackUrl : "/admin";
     setLoadingPassword(true);
     try {
       const result = await signIn("credentials", {
         password: password.trim(),
-        callbackUrl,
+        callbackUrl: adminTarget,
         redirect: false,
       });
       if (result?.error) {
@@ -88,7 +89,7 @@ export function AccountSignIn({
         throw new Error(message);
       }
       toast.success("Signed in");
-      window.location.href = result?.url ?? callbackUrl;
+      window.location.href = result?.url ?? adminTarget;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to sign in");
     } finally {

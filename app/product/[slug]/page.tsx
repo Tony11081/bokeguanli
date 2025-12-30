@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PdpContent } from "@/components/product/pdp-content";
 import { getProductBySlug } from "@/lib/data/products";
 import Link from "next/link";
+import { paymentMode } from "@/lib/utils/env";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -38,7 +39,7 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <main className="min-h-screen bg-background px-4 pb-20 pt-4 sm:px-6 md:px-8">
-      <PdpContent product={product} />
+      <PdpContent product={product} paymentMode={paymentMode} />
     </main>
   );
 }

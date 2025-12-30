@@ -19,7 +19,13 @@ export function SearchClient() {
   const [recent, setRecent] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     const stored = window.localStorage.getItem(RECENT_KEY);
-    return stored ? JSON.parse(stored) : [];
+    if (!stored) return [];
+    try {
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   });
 
   const { data: suggestions, isFetching, isError, error } = useSearchSuggestions(query);
@@ -71,6 +77,7 @@ export function SearchClient() {
     (suggestions?.products?.length ?? 0) > 0 ||
     (suggestions?.categories?.length ?? 0) > 0 ||
     (suggestions?.brands?.length ?? 0) > 0;
+  const showSuggestions = query.trim().length > 0 && hasSuggestions;
 
   const chips = useMemo(() => recent, [recent]);
 
@@ -185,7 +192,7 @@ export function SearchClient() {
             </section>
           )}
 
-          {hasSuggestions && (
+          {showSuggestions && (
             <section className="mb-8 space-y-4">
               <Group title="Products" show={Boolean(suggestions?.products?.length)}>
                 <div className="grid grid-cols-1 gap-3">

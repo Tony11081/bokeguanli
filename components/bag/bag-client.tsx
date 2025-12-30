@@ -8,10 +8,14 @@ import { useBagStore } from "@/lib/state/bag-store";
 import { formatPrice } from "@/lib/utils/format";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { Button } from "@/components/ui/button";
-import { isInvoiceModeClient } from "@/lib/utils/payment-mode";
 import { useToast } from "@/lib/hooks/useToast";
 
-export function BagClient() {
+type BagClientProps = {
+  paymentMode?: "invoice" | "stripe";
+};
+
+export function BagClient({ paymentMode = "invoice" }: BagClientProps) {
+  const isInvoiceMode = paymentMode !== "stripe";
   const items = useBagStore((s) => s.items);
   const updateQuantity = useBagStore((s) => s.updateQuantity);
   const removeItem = useBagStore((s) => s.removeItem);
@@ -166,7 +170,7 @@ export function BagClient() {
       </div>
 
       <div className="w-full md:w-[320px]">
-        {isInvoiceModeClient ? (
+        {isInvoiceMode ? (
           <div className="space-y-4 rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-soft)]">
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted">Subtotal</span>

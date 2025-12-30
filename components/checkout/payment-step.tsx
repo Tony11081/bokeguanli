@@ -5,10 +5,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useBagStore } from "@/lib/state/bag-store";
 import { useCheckoutStore } from "@/lib/state/checkout-store";
-import { isInvoiceModeClient } from "@/lib/utils/payment-mode";
 import { useToast } from "@/lib/hooks/useToast";
 
-export function PaymentStep() {
+type PaymentStepProps = {
+  paymentMode?: "invoice" | "stripe";
+};
+
+export function PaymentStep({ paymentMode = "invoice" }: PaymentStepProps) {
+  const isInvoiceMode = paymentMode !== "stripe";
   const router = useRouter();
   const items = useBagStore((s) => s.items);
   const address = useCheckoutStore((s) => s.address);
@@ -54,9 +58,14 @@ export function PaymentStep() {
 
   return (
     <div className="space-y-4">
-      {isInvoiceModeClient ? (
+      {isInvoiceMode ? (
         <div className="rounded-xl border border-border bg-contrast px-4 py-3 text-sm text-muted">
           Payment is handled via a secure hosted link (Stripe/PayPal). Please submit your request from the Bag page.
+          <div className="mt-3">
+            <Button variant="ghost" size="sm" onClick={() => router.push("/bag")}>
+              Back to bag
+            </Button>
+          </div>
         </div>
       ) : (
         <>

@@ -11,14 +11,15 @@ import { useBagStore } from "@/lib/state/bag-store";
 import { Button } from "@/components/ui/button";
 import { PdpLightbox } from "@/components/product/pdp-lightbox";
 import { Badge } from "@/components/ui/badge";
-import { isInvoiceModeClient } from "@/lib/utils/payment-mode";
 import { useToast } from "@/lib/hooks/useToast";
 
 type Props = {
   product: ProductWithRelations;
+  paymentMode?: "invoice" | "stripe";
 };
 
-export function PdpContent({ product }: Props) {
+export function PdpContent({ product, paymentMode = "invoice" }: Props) {
+  const isInvoiceMode = paymentMode !== "stripe";
   const router = useRouter();
   const hero = product.images[0];
   const gallery = product.images.slice(1);
@@ -123,7 +124,7 @@ export function PdpContent({ product }: Props) {
         <p className="text-sm leading-7 text-muted">{product.descriptionEn}</p>
 
         <div className="flex flex-wrap items-center gap-3">
-          {isInvoiceModeClient ? (
+          {isInvoiceMode ? (
             <>
               <Button
                 size="lg"
@@ -149,7 +150,7 @@ export function PdpContent({ product }: Props) {
             </>
           )}
         </div>
-        {!isInvoiceModeClient && (
+        {!isInvoiceMode && (
           <p className="text-xs text-muted">Buy now will be enabled when Stripe is configured.</p>
         )}
 

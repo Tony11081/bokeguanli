@@ -25,6 +25,10 @@ export function SearchResultsClient() {
     });
   }, [error, isError, toast]);
 
+  useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
+
   const handleSubmit = (term: string) => {
     const normalized = term.trim();
     if (!normalized) return;

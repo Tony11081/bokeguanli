@@ -16,7 +16,7 @@ export function AccountSignIn({ callbackUrl, emailEnabled, googleEnabled }: Acco
   const [email, setEmail] = useState("");
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
-  const { toast } = useToast();
+  const toast = useToast();
 
   const handleEmailSignIn = async () => {
     if (!emailEnabled) {

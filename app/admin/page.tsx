@@ -8,6 +8,7 @@ export const metadata = {
 };
 
 const cards = [
+  { href: "/admin/categories", title: "Categories", description: "Organize collections and category hierarchy." },
   { href: "/admin/products", title: "Products", description: "Create, edit, and bulk update catalog items." },
   { href: "/admin/discounts", title: "Discounts", description: "Manage global, category, and product discounts." },
   { href: "/admin/orders", title: "Orders", description: "Review orders, update status, and export CSV." },

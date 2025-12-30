@@ -19,7 +19,7 @@ export function AdminAuthState({ variant, callbackUrl }: AdminAuthStateProps) {
       <div className="pt-4">
         {isSignin ? (
           <Link
-            href={`/api/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl ?? "/admin")}`}
+            href={`/account?callbackUrl=${encodeURIComponent(callbackUrl ?? "/admin")}`}
             className="rounded-full border border-border px-4 py-2 text-sm font-medium"
           >
             Sign in

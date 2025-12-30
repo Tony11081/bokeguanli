@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import type { Prisma } from "@prisma/client";
+import { AccountSignIn } from "@/components/account/account-signin";
 import { prisma } from "@/lib/prisma";
 import { getAuthSession } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/utils/format";
@@ -9,10 +10,22 @@ export const metadata = {
   title: "Account | UOOTD",
 };
 
-export default async function AccountPage() {
+type AccountPageProps = {
+  searchParams?: {
+    callbackUrl?: string;
+  };
+};
+
+export default async function AccountPage({ searchParams }: AccountPageProps) {
   const session = await getAuthSession();
 
   if (!session?.user?.email) {
+    const callbackUrl = searchParams?.callbackUrl ?? "/account";
+    const emailEnabled = Boolean(process.env.EMAIL_SERVER);
+    const googleEnabled = Boolean(
+      process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
+    );
+
     return (
       <main className="min-h-screen bg-background px-4 pb-20 pt-10 sm:px-6 md:px-8">
         <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-border bg-surface p-6 text-center shadow-[var(--shadow-soft)]">
@@ -21,13 +34,12 @@ export default async function AccountPage() {
           <p className="text-sm text-muted">
             Access your orders, saved lists, and personal details.
           </p>
-          <div className="pt-4">
-            <Link
-              href="/api/auth/signin?callbackUrl=/account"
-              className="rounded-full border border-border px-4 py-2 text-sm font-medium"
-            >
-              Sign in
-            </Link>
+          <div className="pt-4 text-left">
+            <AccountSignIn
+              callbackUrl={callbackUrl}
+              emailEnabled={emailEnabled}
+              googleEnabled={googleEnabled}
+            />
           </div>
         </div>
       </main>

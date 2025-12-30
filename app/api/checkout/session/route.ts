@@ -4,7 +4,7 @@ import { createOrder } from "@/lib/data/orders";
 import { filterMockProducts } from "@/lib/data/products";
 import { mockOrder } from "@/lib/data/mock-orders";
 import { prisma } from "@/lib/prisma";
-import { isProd } from "@/lib/utils/env";
+import { isInvoiceMode, isProd } from "@/lib/utils/env";
 import { STRIPE_API_VERSION, generateOrderNumber } from "@/lib/utils/stripe";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning, maskEmail } from "@/lib/utils/api";
 import { applyDiscount, getActiveDiscounts, resolveDiscountPercent } from "@/lib/utils/discounts";
@@ -32,6 +32,10 @@ const ALLOWED_COUNTRIES: Stripe.Checkout.SessionCreateParams.ShippingAddressColl
 
 export async function POST(request: Request) {
   const ctx = createApiContext(request);
+  if (isInvoiceMode) {
+    logApiWarning(ctx, 400, { reason: "invoice_mode_active" });
+    return jsonError("Stripe checkout is disabled in invoice mode", 400, ctx);
+  }
   let body: CheckoutPayload;
   try {
     body = (await request.json()) as CheckoutPayload;

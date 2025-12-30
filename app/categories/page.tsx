@@ -1,12 +1,40 @@
 import Link from "next/link";
-import { getCategories } from "@/lib/data/products";
+import { getCategories, type CategoryWithChildren } from "@/lib/data/products";
 
 export const metadata = {
   title: "Categories | UOOTD",
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function CategoriesPage() {
-  const categories = await getCategories();
+  let categories: CategoryWithChildren[] = [];
+  let hasError = false;
+  try {
+    categories = await getCategories();
+  } catch (error) {
+    console.error("Categories page failed to load", error);
+    hasError = true;
+  }
+
+  if (hasError) {
+    return (
+      <main className="min-h-screen bg-background px-4 pb-20 pt-8 sm:px-6 md:px-8">
+        <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-border bg-surface p-6 text-center shadow-[var(--shadow-soft)]">
+          <p className="text-xs uppercase tracking-[0.2em] text-muted">Categories</p>
+          <h1 className="font-display text-3xl">Unable to load categories</h1>
+          <p className="text-sm text-muted">
+            The catalog is temporarily unavailable. Please refresh or return to the homepage.
+          </p>
+          <div className="pt-4">
+            <Link href="/" className="text-sm underline underline-offset-4">
+              Back to home
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
   const parents = categories.filter((category) => !category.parentId);
 
   return (

@@ -1,8 +1,9 @@
 import { Prisma } from "@prisma/client";
+import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { createApiContext, jsonError, jsonOk, logApiSuccess, logApiWarning } from "@/lib/utils/api";
 import { getAdminSession } from "@/lib/auth/admin";
-import { parseCsv, parseBoolean, splitList } from "@/lib/utils/csv";
+import { parseCsv, parseBoolean, splitList, type CsvRow } from "@/lib/utils/csv";
 import { slugify } from "@/lib/utils/slug";
 
 type ImportError = {
@@ -11,6 +12,43 @@ type ImportError = {
   title?: string;
   slug?: string;
 };
+
+function normalizeHeader(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function parseXlsx(buffer: ArrayBuffer): CsvRow[] {
+  const workbook = XLSX.read(buffer, { type: "array" });
+  const firstSheet = workbook.SheetNames[0];
+  if (!firstSheet) return [];
+  const sheet = workbook.Sheets[firstSheet];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as Array<
+    Array<string | number | boolean>
+  >;
+  if (!rows.length) return [];
+  const headers = rows[0].map((cell) => normalizeHeader(String(cell ?? "")));
+  return rows
+    .slice(1)
+    .filter((cells) => cells.some((cell) => String(cell ?? "").trim() !== ""))
+    .map((cells) => {
+      const record: CsvRow = {};
+      headers.forEach((header, idx) => {
+        record[header] = String(cells[idx] ?? "").trim();
+      });
+      return record;
+    });
+}
+
+async function parseImportFile(file: File): Promise<CsvRow[]> {
+  const name = file.name.toLowerCase();
+  const isXlsx = name.endsWith(".xlsx") || name.endsWith(".xls");
+  if (isXlsx) {
+    const buffer = await file.arrayBuffer();
+    return parseXlsx(buffer);
+  }
+  const text = await file.text();
+  return parseCsv(text);
+}
 
 async function ensureCategory(slug: string, name?: string) {
   const existing = await prisma.category.findUnique({ where: { slug } });
@@ -50,14 +88,13 @@ export async function POST(request: Request) {
   const file = form.get("file");
   if (!(file instanceof File)) {
     logApiWarning(ctx, 400, { reason: "missing_file" });
-    return jsonError("CSV file is required", 400, ctx, { code: "VALIDATION_FAILED" });
+    return jsonError("CSV/XLSX file is required", 400, ctx, { code: "VALIDATION_FAILED" });
   }
 
-  const text = await file.text();
-  const rows = parseCsv(text);
+  const rows = await parseImportFile(file);
   if (!rows.length) {
-    logApiWarning(ctx, 400, { reason: "empty_csv" });
-    return jsonError("CSV is empty", 400, ctx, { code: "VALIDATION_FAILED" });
+    logApiWarning(ctx, 400, { reason: "empty_file" });
+    return jsonError("Import file is empty", 400, ctx, { code: "VALIDATION_FAILED" });
   }
 
   let created = 0;

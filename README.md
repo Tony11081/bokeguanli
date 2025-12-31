@@ -60,13 +60,14 @@ stripe trigger checkout.session.completed
 ## Admin console
 - Visit `/admin` after signing in with an email listed in `ADMIN_EMAILS`.
 - Admin password sign-in is enabled when `ADMIN_PASSWORD` + `ADMIN_EMAILS` are set.
-- Products: `/admin/products` (bulk actions + CSV import).
+- Products: `/admin/products` (bulk actions + CSV/Excel import).
 - Discounts: `/admin/discounts`.
 - Orders: `/admin/orders` (status updates + CSV export).
 - Requests: `/admin/requests` (send payment links).
 
-CSV import expects headers like: `title`, `slug`, `price`, `currency`, `description`, `category_slug`, `category_name`, `tags`, `image_urls`, `inventory`, `is_new`, `is_best_seller`, `is_active`.
+CSV/Excel import expects headers like: `title`, `slug`, `price`, `currency`, `description`, `category_slug`, `category_name`, `tags`, `image_urls`, `inventory`, `is_new`, `is_best_seller`, `is_active`.
 Use `|` or `;` as the separator inside `tags` and `image_urls`.
+Download templates at `/templates/products-template.csv` and `/templates/products-template.xlsx`.
 
 Uploads are saved to `/public/uploads` by default. For production, wire this to object storage (S3/R2) and update the upload endpoint.
 

@@ -215,10 +215,10 @@ export function ProductsClient() {
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex flex-col gap-2 text-sm text-ink">
-            <span className="font-medium text-ink">Import CSV</span>
+            <span className="font-medium text-ink">Import CSV / Excel</span>
             <input
               type="file"
-              accept=".csv"
+              accept=".csv,.xlsx,.xls"
               disabled={importing}
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -228,6 +228,15 @@ export function ProductsClient() {
               }}
             />
           </label>
+          <div className="text-sm text-muted-foreground">
+            <a className="underline underline-offset-4" href="/templates/products-template.csv" download>
+              CSV template
+            </a>
+            <span className="mx-2">·</span>
+            <a className="underline underline-offset-4" href="/templates/products-template.xlsx" download>
+              Excel template
+            </a>
+          </div>
           {importResult && (
             <div className="text-sm text-muted-foreground">
               Imported {importResult.created} items, {importResult.failed} failed.

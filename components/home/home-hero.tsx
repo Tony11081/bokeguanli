@@ -78,12 +78,12 @@ export function HomeHero({ stats, overlay }: HeroProps) {
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs uppercase tracking-[0.18em] text-surface/80">
           <span className="flex items-center gap-1">
-            <strong className="text-surface">{stats.newCount}</strong>
+            <strong className="text-surface">{stats.newCount.toLocaleString()}</strong>
             <span>New</span>
           </span>
           <span className="text-surface/50">|</span>
           <span className="flex items-center gap-1">
-            <strong className="text-surface">{stats.total}</strong>
+            <strong className="text-surface">{stats.total.toLocaleString()}</strong>
             <span>Total</span>
           </span>
           <span className="text-surface/50">|</span>

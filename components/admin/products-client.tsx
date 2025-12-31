@@ -24,6 +24,32 @@ type ImportResult = {
   errorsCsv?: string;
 };
 
+type ImportError = {
+  row: number;
+  message: string;
+  title?: string;
+  slug?: string;
+};
+
+type PreviewRow = {
+  row: number;
+  titleEn: string;
+  descriptionEn?: string | null;
+  slug: string;
+  categorySlug?: string;
+  categoryName?: string;
+  tags: string[];
+  imageUrls: string[];
+  price: number | null;
+  currency: string;
+  inventory: number;
+  isNew: boolean;
+  isBestSeller: boolean;
+  isActive: boolean;
+  error?: string;
+  warnings?: string[];
+};
+
 export function ProductsClient() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
@@ -36,6 +62,10 @@ export function ProductsClient() {
   const [importing, setImporting] = useState(false);
   const [aiAssist, setAiAssist] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewRows, setPreviewRows] = useState<PreviewRow[] | null>(null);
+  const [previewErrors, setPreviewErrors] = useState<ImportError[]>([]);
 
   const allSelected = useMemo(
     () => products.length > 0 && selected.length === products.length,
@@ -125,11 +155,49 @@ export function ProductsClient() {
       };
       setImportResult(result);
       toast.success("Import completed");
+      setSelectedFile(null);
+      setPreviewRows(null);
+      setPreviewErrors([]);
       await loadProducts();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Import failed");
     } finally {
       setImporting(false);
+    }
+  };
+
+  const handlePreview = async () => {
+    if (!selectedFile) {
+      toast.error("Select a file to preview");
+      return;
+    }
+    if (!aiAssist) {
+      toast.error("Enable AI assist to preview");
+      return;
+    }
+    setPreviewing(true);
+    setPreviewRows(null);
+    setPreviewErrors([]);
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      const res = await fetch("/api/admin/products/import?mode=ai&preview=1", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message ?? "Preview failed");
+      }
+      const rows = (json.data?.preview ?? json.preview ?? []) as PreviewRow[];
+      const errors = (json.data?.errors ?? json.errors ?? []) as ImportError[];
+      setPreviewRows(rows);
+      setPreviewErrors(errors);
+      toast.success("Preview ready");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Preview failed");
+    } finally {
+      setPreviewing(false);
     }
   };
 
@@ -225,7 +293,10 @@ export function ProductsClient() {
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) {
-                  handleImport(file, aiAssist);
+                  setSelectedFile(file);
+                  setImportResult(null);
+                  setPreviewRows(null);
+                  setPreviewErrors([]);
                 }
               }}
             />
@@ -234,7 +305,11 @@ export function ProductsClient() {
             <input
               type="checkbox"
               checked={aiAssist}
-              onChange={(event) => setAiAssist(event.target.checked)}
+              onChange={(event) => {
+                setAiAssist(event.target.checked);
+                setPreviewRows(null);
+                setPreviewErrors([]);
+              }}
             />
             AI assist (translate, generate titles, categorize)
           </label>
@@ -247,6 +322,23 @@ export function ProductsClient() {
               Excel template
             </a>
           </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Button
+              variant="ghost"
+              loading={previewing}
+              disabled={!selectedFile || !aiAssist || previewing || importing}
+              onClick={handlePreview}
+            >
+              Preview AI
+            </Button>
+            <Button
+              loading={importing}
+              disabled={!selectedFile || importing || previewing || (aiAssist && !previewRows)}
+              onClick={() => selectedFile && handleImport(selectedFile, aiAssist)}
+            >
+              {aiAssist ? "Import (AI)" : "Import"}
+            </Button>
+          </div>
           {importResult && (
             <div className="text-sm text-muted-foreground">
               Imported {importResult.created} items, {importResult.failed} failed.
@@ -258,6 +350,66 @@ export function ProductsClient() {
             </div>
           )}
         </div>
+        {previewRows && (
+          <div className="mt-4 space-y-2 text-sm text-muted-foreground">
+            <div>
+              Previewed {previewRows.length} rows
+              {previewErrors.length ? `, ${previewErrors.length} errors` : ""}.
+            </div>
+            <div className="max-h-80 overflow-auto rounded-2xl border border-border bg-background">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border/60 text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2">Row</th>
+                    <th className="px-3 py-2">Title</th>
+                    <th className="px-3 py-2">Category</th>
+                    <th className="px-3 py-2">Price</th>
+                    <th className="px-3 py-2">Inventory</th>
+                    <th className="px-3 py-2">Tags</th>
+                    <th className="px-3 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewRows.map((row) => (
+                    <tr key={`${row.row}-${row.slug}`} className="border-b border-border/40">
+                      <td className="px-3 py-2 text-muted-foreground">{row.row}</td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-ink">{row.titleEn || "-"}</div>
+                        <div className="text-[11px] text-muted-foreground">{row.slug || "-"}</div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="text-ink">{row.categoryName || row.categorySlug || "-"}</div>
+                        {row.warnings?.length ? (
+                          <div className="text-[11px] text-amber-600">{row.warnings.join(", ")}</div>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2 text-ink">
+                        {row.price !== null ? `${row.currency} ${row.price}` : "-"}
+                      </td>
+                      <td className="px-3 py-2 text-ink">{row.inventory}</td>
+                      <td className="px-3 py-2 text-ink">{row.tags?.join(", ") || "-"}</td>
+                      <td className="px-3 py-2">
+                        {row.error ? (
+                          <span className="text-xs text-red-600">{row.error}</span>
+                        ) : (
+                          <span className="text-xs text-emerald-600">Ready</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {aiAssist && !previewRows.length ? (
+              <div className="text-xs text-muted-foreground">No preview rows found.</div>
+            ) : null}
+            {aiAssist && previewRows.length > 0 && (
+              <div className="text-xs text-muted-foreground">
+                Import will re-run AI to ensure clean server-side processing.
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-border bg-surface p-4">

@@ -27,6 +27,25 @@ type AiNormalized = {
   tags: string[];
 };
 
+type PreviewRow = {
+  row: number;
+  titleEn: string;
+  descriptionEn?: string | null;
+  slug: string;
+  categorySlug?: string;
+  categoryName?: string;
+  tags: string[];
+  imageUrls: string[];
+  price: number | null;
+  currency: string;
+  inventory: number;
+  isNew: boolean;
+  isBestSeller: boolean;
+  isActive: boolean;
+  error?: string;
+  warnings?: string[];
+};
+
 function normalizeHeader(value: string) {
   return value.trim().toLowerCase();
 }
@@ -163,10 +182,26 @@ async function parseImportFile(file: File): Promise<CsvRow[]> {
   return parseCsv(text);
 }
 
-async function ensureCategory(slug: string, name?: string) {
+async function ensureUniqueSlug(baseSlug: string) {
+  let unique = baseSlug;
+  let counter = 1;
+  while (await prisma.product.findUnique({ where: { slug: unique } })) {
+    unique = `${baseSlug}-${counter}`;
+    counter += 1;
+  }
+  return unique;
+}
+
+async function resolveCategory(slug: string, name: string | undefined, shouldCreate: boolean) {
   const existing = await prisma.category.findUnique({ where: { slug } });
-  if (existing) return existing;
-  return prisma.category.create({ data: { slug, nameEn: name ?? slug } });
+  if (existing) {
+    return { id: existing.id, slug: existing.slug, nameEn: existing.nameEn, missing: false };
+  }
+  if (!shouldCreate) {
+    return { id: null, slug, nameEn: name ?? slug, missing: true };
+  }
+  const created = await prisma.category.create({ data: { slug, nameEn: name ?? slug } });
+  return { id: created.id, slug: created.slug, nameEn: created.nameEn, missing: false };
 }
 
 function errorsToCsv(errors: ImportError[]) {
@@ -192,6 +227,7 @@ export async function POST(request: Request) {
 
   const url = new URL(request.url);
   const aiMode = url.searchParams.get("mode") === "ai" || url.searchParams.get("ai") === "1";
+  const previewMode = url.searchParams.get("preview") === "1" || url.searchParams.get("preview") === "true";
   const aiEnabled = process.env.AI_IMPORT_ENABLED !== "false";
   if (aiMode && !aiEnabled) {
     logApiWarning(ctx, 400, { reason: "ai_disabled" });
@@ -239,6 +275,7 @@ export async function POST(request: Request) {
 
   let created = 0;
   const errors: ImportError[] = [];
+  const previewRows: PreviewRow[] = [];
 
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
@@ -256,67 +293,90 @@ export async function POST(request: Request) {
         continue;
       }
     }
-    const title = normalizedRow.title_en || normalizedRow.title || normalizedRow.name;
+    const title = normalizedRow.title_en || normalizedRow.title || normalizedRow.name || "";
     const slugInput = normalizedRow.slug;
     const priceValue = normalizedRow.price ?? normalizedRow.price_usd ?? normalizedRow.amount;
     const currency = normalizedRow.currency || "USD";
     const description = normalizedRow.description_en || normalizedRow.description || null;
     const inventoryValue = normalizedRow.inventory ?? normalizedRow.stock ?? "0";
+    const imageUrls = splitList(
+      normalizedRow.image_urls || normalizedRow.images || normalizedRow.image_url || normalizedRow.image,
+    );
+    const tags = splitList(normalizedRow.tags);
+    const rowNumber = index + 2;
 
+    let errorMessage: string | undefined;
     if (!title || !priceValue) {
-      errors.push({
-        row: index + 2,
-        title,
-        slug: slugInput,
-        message: "Missing required fields (title, price).",
-      });
-      continue;
+      errorMessage = "Missing required fields (title, price).";
     }
 
     const parsedPrice = Number(priceValue);
-    if (!Number.isFinite(parsedPrice)) {
-      errors.push({
-        row: index + 2,
-        title,
-        slug: slugInput,
-        message: "Invalid price.",
-      });
-      continue;
+    if (!errorMessage && !Number.isFinite(parsedPrice)) {
+      errorMessage = "Invalid price.";
     }
 
     const baseSlug = slugify(slugInput ?? title);
-    if (!baseSlug) {
+    if (!errorMessage && !baseSlug) {
+      errorMessage = "Invalid slug.";
+    }
+
+    const warnings: string[] = [];
+    const categorySlug = normalizedRow.category_slug || normalizedRow.category;
+    const categoryName = normalizedRow.category_name || normalizedRow.category;
+    let categoryId: string | null = null;
+    let resolvedCategory: { slug: string; nameEn: string; missing: boolean } | null = null;
+    if (categorySlug) {
+      const normalizedSlug = slugify(categorySlug);
+      if (normalizedSlug) {
+        const category = await resolveCategory(normalizedSlug, categoryName, !previewMode);
+        resolvedCategory = { slug: category.slug, nameEn: category.nameEn, missing: category.missing };
+        if (!previewMode) {
+          categoryId = category.id;
+        } else if (category.missing) {
+          warnings.push("Category will be created");
+        }
+      }
+    }
+
+    const slug = baseSlug ? await ensureUniqueSlug(baseSlug) : "";
+    const previewRow: PreviewRow = {
+      row: rowNumber,
+      titleEn: title,
+      descriptionEn: description,
+      slug,
+      categorySlug: resolvedCategory?.slug,
+      categoryName: resolvedCategory?.nameEn,
+      tags,
+      imageUrls,
+      price: Number.isFinite(parsedPrice) ? parsedPrice : null,
+      currency,
+      inventory: Number(inventoryValue) || 0,
+      isNew: parseBoolean(normalizedRow.is_new) ?? false,
+      isBestSeller: parseBoolean(normalizedRow.is_best_seller) ?? false,
+      isActive: parseBoolean(normalizedRow.is_active) ?? true,
+      error: errorMessage,
+      warnings: warnings.length ? warnings : undefined,
+    };
+
+    if (errorMessage) {
       errors.push({
-        row: index + 2,
+        row: rowNumber,
         title,
         slug: slugInput,
-        message: "Invalid slug.",
+        message: errorMessage,
       });
+      if (previewMode) {
+        previewRows.push(previewRow);
+      }
+      continue;
+    }
+
+    if (previewMode) {
+      previewRows.push(previewRow);
       continue;
     }
 
     try {
-      const slug = await (async () => {
-        let unique = baseSlug;
-        let counter = 1;
-        while (await prisma.product.findUnique({ where: { slug: unique } })) {
-          unique = `${baseSlug}-${counter}`;
-          counter += 1;
-        }
-        return unique;
-      })();
-
-      const categorySlug = normalizedRow.category_slug || normalizedRow.category;
-      const categoryName = normalizedRow.category_name || normalizedRow.category;
-      let categoryId: string | null = null;
-      if (categorySlug) {
-        const category = await ensureCategory(slugify(categorySlug), categoryName);
-        categoryId = category.id;
-      }
-
-      const imageUrls = splitList(normalizedRow.image_urls || normalizedRow.images);
-      const tags = splitList(normalizedRow.tags);
-
       await prisma.product.create({
         data: {
           titleEn: title,
@@ -327,9 +387,9 @@ export async function POST(request: Request) {
           currency,
           inventory: Number(inventoryValue) || 0,
           tags,
-          isNew: parseBoolean(row.is_new) ?? false,
-          isBestSeller: parseBoolean(row.is_best_seller) ?? false,
-          isActive: parseBoolean(row.is_active) ?? true,
+          isNew: parseBoolean(normalizedRow.is_new) ?? false,
+          isBestSeller: parseBoolean(normalizedRow.is_best_seller) ?? false,
+          isActive: parseBoolean(normalizedRow.is_active) ?? true,
           images: imageUrls.length
             ? {
                 create: imageUrls.map((url, imgIndex) => ({
@@ -353,7 +413,19 @@ export async function POST(request: Request) {
     }
   }
 
-  logApiSuccess(ctx, 200, { created, errors: errors.length, aiMode });
+  if (previewMode) {
+    logApiSuccess(ctx, 200, { preview: previewRows.length, errors: errors.length, aiMode, previewMode });
+    return jsonOk(
+      {
+        preview: previewRows,
+        errors,
+        errorsCsv: errors.length ? errorsToCsv(errors) : "",
+      },
+      ctx,
+    );
+  }
+
+  logApiSuccess(ctx, 200, { created, errors: errors.length, aiMode, previewMode });
   return jsonOk(
     {
       created,

@@ -41,6 +41,11 @@ enum DiscountScope {
   PRODUCT
 }
 
+enum CategoryStatus {
+  ACTIVE
+  PENDING
+}
+
 model User {
   id        String   @id @default(cuid())
   email     String   @unique
@@ -97,6 +102,7 @@ model Category {
   nameEn    String
   slug      String   @unique
   parentId  String?
+  status    CategoryStatus @default(ACTIVE)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

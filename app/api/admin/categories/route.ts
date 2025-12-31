@@ -73,6 +73,7 @@ export async function POST(request: Request) {
         nameEn: body.nameEn,
         slug: uniqueSlug,
         parentId: body.parentId ?? null,
+        status: "ACTIVE",
       },
     });
     logApiSuccess(ctx, 200, { categoryId: category.id });

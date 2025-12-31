@@ -11,6 +11,7 @@ type Category = {
   slug: string;
   parentId?: string | null;
   children?: Category[];
+  status?: "ACTIVE" | "PENDING";
 };
 
 export function CategoriesClient() {
@@ -46,7 +47,7 @@ export function CategoriesClient() {
     () =>
       categories.map((category) => ({
         value: category.id,
-        label: category.parentId ? `${category.nameEn} (child)` : category.nameEn,
+        label: `${category.nameEn}${category.status === "PENDING" ? " (pending)" : ""}`,
       })),
     [categories],
   );
@@ -55,6 +56,24 @@ export function CategoriesClient() {
     () => categories.filter((category) => !category.parentId),
     [categories],
   );
+
+  const handleApprove = async (id: string) => {
+    try {
+      const res = await fetch(`/api/admin/categories/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ACTIVE" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message ?? "Unable to update category");
+      }
+      toast.success("Category approved");
+      await loadCategories();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to update category");
+    }
+  };
 
   const handleCreate = async () => {
     if (!name.trim()) {
@@ -152,17 +171,39 @@ export function CategoriesClient() {
                     <div>
                       <p className="text-sm font-semibold">{parent.nameEn}</p>
                       <p className="text-xs text-muted">/{parent.slug}</p>
+                      <p className="text-[11px] uppercase tracking-[0.2em] text-muted">
+                        {parent.status ?? "ACTIVE"}
+                      </p>
                     </div>
-                    <span className="text-xs text-muted">
-                      {parent.children?.length ?? 0} subcategories
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted">
+                        {parent.children?.length ?? 0} subcategories
+                      </span>
+                      {parent.status === "PENDING" && (
+                        <Button variant="ghost" onClick={() => handleApprove(parent.id)}>
+                          Approve
+                        </Button>
+                      )}
+                    </div>
                   </div>
                   {parent.children && parent.children.length > 0 && (
                     <ul className="mt-3 space-y-2 text-sm">
                       {parent.children.map((child) => (
                         <li key={child.id} className="flex items-center justify-between">
-                          <span>{child.nameEn}</span>
-                          <span className="text-xs text-muted">/{child.slug}</span>
+                          <div>
+                            <span>{child.nameEn}</span>
+                            <div className="text-[11px] uppercase tracking-[0.2em] text-muted">
+                              {child.status ?? "ACTIVE"}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted">/{child.slug}</span>
+                            {child.status === "PENDING" && (
+                              <Button variant="ghost" onClick={() => handleApprove(child.id)}>
+                                Approve
+                              </Button>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>

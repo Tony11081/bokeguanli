@@ -4,13 +4,69 @@ import type { ProductWithRelations } from "./products";
 const now = new Date();
 
 const categories = [
-  { id: "cat-editorial", nameEn: "Editorial", slug: "editorial", parentId: null, createdAt: now, updatedAt: now },
-  { id: "cat-ready", nameEn: "Ready-to-Wear", slug: "ready-to-wear", parentId: null, createdAt: now, updatedAt: now },
-  { id: "cat-outer", nameEn: "Outerwear", slug: "outerwear", parentId: "cat-ready", createdAt: now, updatedAt: now },
-  { id: "cat-accessories", nameEn: "Accessories", slug: "accessories", parentId: null, createdAt: now, updatedAt: now },
-  { id: "cat-bags", nameEn: "Bags", slug: "bags", parentId: "cat-accessories", createdAt: now, updatedAt: now },
-  { id: "cat-footwear", nameEn: "Footwear", slug: "footwear", parentId: null, createdAt: now, updatedAt: now },
-  { id: "cat-fragrance", nameEn: "Fragrance", slug: "fragrance", parentId: null, createdAt: now, updatedAt: now },
+  {
+    id: "cat-editorial",
+    nameEn: "Editorial",
+    slug: "editorial",
+    parentId: null,
+    status: "ACTIVE",
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "cat-ready",
+    nameEn: "Ready-to-Wear",
+    slug: "ready-to-wear",
+    parentId: null,
+    status: "ACTIVE",
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "cat-outer",
+    nameEn: "Outerwear",
+    slug: "outerwear",
+    parentId: "cat-ready",
+    status: "ACTIVE",
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "cat-accessories",
+    nameEn: "Accessories",
+    slug: "accessories",
+    parentId: null,
+    status: "ACTIVE",
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "cat-bags",
+    nameEn: "Bags",
+    slug: "bags",
+    parentId: "cat-accessories",
+    status: "ACTIVE",
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "cat-footwear",
+    nameEn: "Footwear",
+    slug: "footwear",
+    parentId: null,
+    status: "ACTIVE",
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "cat-fragrance",
+    nameEn: "Fragrance",
+    slug: "fragrance",
+    parentId: null,
+    status: "ACTIVE",
+    createdAt: now,
+    updatedAt: now,
+  },
 ];
 
 const products = [
@@ -28,7 +84,13 @@ const products = [
     inventory: 8,
     createdAt: now,
     updatedAt: now,
-    category: { id: "cat-outer", nameEn: "Outerwear", slug: "outerwear", parentId: "cat-ready" },
+    category: {
+      id: "cat-outer",
+      nameEn: "Outerwear",
+      slug: "outerwear",
+      parentId: "cat-ready",
+      status: "ACTIVE",
+    },
     images: [
       {
         id: "img-coat-1",
@@ -64,7 +126,13 @@ const products = [
     inventory: 12,
     createdAt: now,
     updatedAt: now,
-    category: { id: "cat-outer", nameEn: "Outerwear", slug: "outerwear", parentId: "cat-ready" },
+    category: {
+      id: "cat-outer",
+      nameEn: "Outerwear",
+      slug: "outerwear",
+      parentId: "cat-ready",
+      status: "ACTIVE",
+    },
     images: [
       {
         id: "img-trench-1",
@@ -100,7 +168,13 @@ const products = [
     inventory: 18,
     createdAt: now,
     updatedAt: now,
-    category: { id: "cat-bags", nameEn: "Bags", slug: "bags", parentId: "cat-accessories" },
+    category: {
+      id: "cat-bags",
+      nameEn: "Bags",
+      slug: "bags",
+      parentId: "cat-accessories",
+      status: "ACTIVE",
+    },
     images: [
       {
         id: "img-bag-1",
@@ -127,7 +201,13 @@ const products = [
     inventory: 30,
     createdAt: now,
     updatedAt: now,
-    category: { id: "cat-accessories", nameEn: "Accessories", slug: "accessories", parentId: null },
+    category: {
+      id: "cat-accessories",
+      nameEn: "Accessories",
+      slug: "accessories",
+      parentId: null,
+      status: "ACTIVE",
+    },
     images: [
       {
         id: "img-pearl-1",
@@ -154,7 +234,13 @@ const products = [
     inventory: 22,
     createdAt: now,
     updatedAt: now,
-    category: { id: "cat-ready", nameEn: "Ready-to-Wear", slug: "ready-to-wear", parentId: null },
+    category: {
+      id: "cat-ready",
+      nameEn: "Ready-to-Wear",
+      slug: "ready-to-wear",
+      parentId: null,
+      status: "ACTIVE",
+    },
     images: [
       {
         id: "img-dress-1",
@@ -181,7 +267,13 @@ const products = [
     inventory: 14,
     createdAt: now,
     updatedAt: now,
-    category: { id: "cat-footwear", nameEn: "Footwear", slug: "footwear", parentId: null },
+    category: {
+      id: "cat-footwear",
+      nameEn: "Footwear",
+      slug: "footwear",
+      parentId: null,
+      status: "ACTIVE",
+    },
     images: [
       {
         id: "img-loafers-1",
@@ -208,7 +300,13 @@ const products = [
     inventory: 40,
     createdAt: now,
     updatedAt: now,
-    category: { id: "cat-fragrance", nameEn: "Fragrance", slug: "fragrance", parentId: null },
+    category: {
+      id: "cat-fragrance",
+      nameEn: "Fragrance",
+      slug: "fragrance",
+      parentId: null,
+      status: "ACTIVE",
+    },
     images: [
       {
         id: "img-perfume-1",

@@ -50,6 +50,13 @@ type PreviewRow = {
   warnings?: string[];
 };
 
+type PreviewEstimate = {
+  totalTokens: number;
+  totalCostUsd: number;
+  perRowTokens: number;
+  perRowCostUsd: number;
+};
+
 export function ProductsClient() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
@@ -67,10 +74,16 @@ export function ProductsClient() {
   const [previewRows, setPreviewRows] = useState<PreviewRow[] | null>(null);
   const [previewErrors, setPreviewErrors] = useState<ImportError[]>([]);
   const [usePreviewResults, setUsePreviewResults] = useState(false);
+  const [previewToken, setPreviewToken] = useState<string | null>(null);
+  const [previewEstimate, setPreviewEstimate] = useState<PreviewEstimate | null>(null);
 
   const allSelected = useMemo(
     () => products.length > 0 && selected.length === products.length,
     [products.length, selected.length],
+  );
+  const hasPreviewErrors = useMemo(
+    () => (previewRows ?? []).some((row) => Boolean(row.error)),
+    [previewRows],
   );
 
   const loadProducts = useCallback(async () => {
@@ -135,7 +148,7 @@ export function ProductsClient() {
   };
 
   const handleImport = async (file: File | null, useAi: boolean, usePreview: boolean) => {
-    if (usePreview && !previewRows) {
+    if (usePreview && (!previewRows || !previewToken)) {
       toast.error("Preview results are required");
       return;
     }
@@ -148,7 +161,7 @@ export function ProductsClient() {
         res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ previewRows }),
+          body: JSON.stringify({ previewRows, previewToken }),
         });
       } else {
         if (!file) {
@@ -177,6 +190,8 @@ export function ProductsClient() {
       setPreviewRows(null);
       setPreviewErrors([]);
       setUsePreviewResults(false);
+      setPreviewToken(null);
+      setPreviewEstimate(null);
       await loadProducts();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Import failed");
@@ -210,9 +225,13 @@ export function ProductsClient() {
       }
       const rows = (json.data?.preview ?? json.preview ?? []) as PreviewRow[];
       const errors = (json.data?.errors ?? json.errors ?? []) as ImportError[];
+      const token = (json.data?.previewToken ?? json.previewToken ?? null) as string | null;
+      const estimate = (json.data?.estimate ?? json.estimate ?? null) as PreviewEstimate | null;
       setPreviewRows(rows);
       setPreviewErrors(errors);
-      setUsePreviewResults(true);
+      setPreviewToken(token);
+      setPreviewEstimate(estimate);
+      setUsePreviewResults(Boolean(token) && errors.length === 0);
       toast.success("Preview ready");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Preview failed");
@@ -318,6 +337,8 @@ export function ProductsClient() {
                   setPreviewRows(null);
                   setPreviewErrors([]);
                   setUsePreviewResults(false);
+                  setPreviewToken(null);
+                  setPreviewEstimate(null);
                 }
               }}
             />
@@ -331,6 +352,8 @@ export function ProductsClient() {
                 setPreviewRows(null);
                 setPreviewErrors([]);
                 setUsePreviewResults(false);
+                setPreviewToken(null);
+                setPreviewEstimate(null);
               }}
             />
             AI assist (translate, generate titles, categorize)
@@ -353,11 +376,12 @@ export function ProductsClient() {
             >
               Preview AI
             </Button>
-            {aiAssist && previewRows && (
+            {aiAssist && previewRows && previewToken && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={usePreviewResults}
+                  disabled={hasPreviewErrors}
                   onChange={(event) => setUsePreviewResults(event.target.checked)}
                 />
                 Use preview results (skip re-running AI)
@@ -366,7 +390,10 @@ export function ProductsClient() {
             <Button
               loading={importing}
               disabled={
-                (!selectedFile && !(usePreviewResults && previewRows)) || importing || previewing
+                (!selectedFile && !(usePreviewResults && previewRows)) ||
+                importing ||
+                previewing ||
+                (usePreviewResults && hasPreviewErrors)
               }
               onClick={() => handleImport(selectedFile, aiAssist, usePreviewResults)}
             >
@@ -390,6 +417,15 @@ export function ProductsClient() {
               Previewed {previewRows.length} rows
               {previewErrors.length ? `, ${previewErrors.length} errors` : ""}.
             </div>
+            {previewEstimate && (
+              <div className="text-xs text-muted-foreground">
+                Estimated cost: ${previewEstimate.totalCostUsd.toFixed(4)} ({previewEstimate.totalTokens} tokens,
+                ~{previewEstimate.perRowTokens} tokens/row)
+              </div>
+            )}
+            {hasPreviewErrors && (
+              <div className="text-xs text-red-600">Fix preview errors before importing.</div>
+            )}
             <div className="max-h-80 overflow-auto rounded-2xl border border-border bg-background">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border/60 text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
@@ -439,7 +475,9 @@ export function ProductsClient() {
             ) : null}
             {aiAssist && previewRows.length > 0 && (
               <div className="text-xs text-muted-foreground">
-                Import will re-run AI to ensure clean server-side processing.
+                {usePreviewResults
+                  ? "Import will use the preview results without re-running AI."
+                  : "Import will re-run AI to ensure clean server-side processing."}
               </div>
             )}
           </div>

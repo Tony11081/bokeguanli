@@ -21,6 +21,8 @@ Copy `.env.example` to `.env` and fill:
 - Admin access allowlist: `ADMIN_EMAILS` (comma-separated)
 - Optional: Google/Email auth, S3 storage, PayPal keys
 - AI import (OpenRouter): `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`, `AI_IMPORT_ENABLED`
+  - Preview signing + limits: `AI_PREVIEW_SECRET`, `AI_PREVIEW_TTL_SECONDS`, `AI_RATE_LIMIT_PER_MINUTE`, `AI_CONCURRENCY_LIMIT`
+  - Cost estimate + validation: `AI_COST_PER_1K_TOKENS_USD`, `AI_EST_OUTPUT_TOKENS`, `AI_IMAGE_TOKEN_BONUS`, `AI_IMAGE_VALIDATE_TIMEOUT_MS`, `IMPORT_VALIDATE_IMAGES`
 
 ## Setup and scripts
 ```bash
@@ -75,6 +77,7 @@ Download templates at `/templates/products-template.csv` and `/templates/product
 - Default model is `anthropic/claude-sonnet-4.5` (override with `OPENROUTER_MODEL`).
 - In `/admin/products`, toggle "AI assist" before uploading CSV/Excel to translate Chinese, generate titles from images, and categorize.
 - Use "Preview AI" to review the normalized rows, then enable "Use preview results" to import without re-running AI.
+- Preview results are signed with `AI_PREVIEW_SECRET` and expire after `AI_PREVIEW_TTL_SECONDS`.
 
 Uploads are saved to `/public/uploads` by default. For production, wire this to object storage (S3/R2) and update the upload endpoint.
 
@@ -82,11 +85,12 @@ Uploads are saved to `/public/uploads` by default. For production, wire this to 
 - `GET /api/health` returns version + database connectivity.
 
 ## QA checklist
-1) Home → Search → PDP → Add to bag → Bag
-2) Checkout: Address → Shipping → Payment (Stripe Checkout) → Success
+1) Home -> Search -> PDP -> Add to bag -> Bag
+2) Checkout: Address -> Shipping -> Payment (Stripe Checkout) -> Success
 3) Track order with the order number/email just used
 
 ## Tests
 - `npm run lint`
 - `npm run typecheck`
 - (Add Playwright for the QA flow as needed)
+

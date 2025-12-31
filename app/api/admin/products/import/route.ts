@@ -1,7 +1,9 @@
 import { Prisma } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
+import { acquireAiSlot } from "@/lib/ai/ai-limiter";
 import { openRouterChat, type OpenRouterContentPart } from "@/lib/ai/openrouter";
+import { signPreviewRows, verifyPreviewToken } from "@/lib/ai/preview-signature";
 import { createApiContext, jsonError, jsonOk, logApiSuccess, logApiWarning } from "@/lib/utils/api";
 import { getAdminSession } from "@/lib/auth/admin";
 import { parseCsv, parseBoolean, splitList, type CsvRow } from "@/lib/utils/csv";
@@ -46,6 +48,13 @@ type PreviewRow = {
   warnings?: string[];
 };
 
+type AiEstimate = {
+  totalTokens: number;
+  totalCostUsd: number;
+  perRowTokens: number;
+  perRowCostUsd: number;
+};
+
 function normalizeHeader(value: string) {
   return value.trim().toLowerCase();
 }
@@ -54,6 +63,10 @@ function extractJson(text: string) {
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) return null;
   return match[0];
+}
+
+function estimateTokens(text: string) {
+  return Math.max(1, Math.ceil(text.length / 4));
 }
 
 function normalizeTags(value: unknown) {
@@ -68,15 +81,13 @@ function normalizeTags(value: unknown) {
   return [];
 }
 
-async function normalizeRowWithAi(row: CsvRow, categories: CategoryOption[]) {
+function buildAiPrompt(row: CsvRow, categories: CategoryOption[], imageUrl?: string) {
   const rawTitle =
     row.title_en || row.title || row.name || row.title_cn || row.name_cn || row.title_zh || row.name_zh || "";
   const rawDescription =
     row.description_en || row.description || row.desc || row.description_cn || row.description_zh || "";
   const rawCategory = row.category_slug || row.category_name || row.category || "";
   const rawTags = row.tags || row.keywords || row.tag || "";
-  const imageUrls = splitList(row.image_urls || row.images || row.image_url || row.image || "");
-  const imageUrl = imageUrls[0];
   const categoryList = categories.length
     ? categories.map((category) => `${category.nameEn} (${category.slug})`).join(", ")
     : "none";
@@ -102,51 +113,128 @@ async function normalizeRowWithAi(row: CsvRow, categories: CategoryOption[]) {
     content.push({ type: "image_url", image_url: { url: imageUrl } });
   }
 
-  const responseText = await openRouterChat({
-    messages: [
-      {
-        role: "system",
-        content: "You are a luxury ecommerce merchandiser. Respond with JSON only.",
-      },
-      {
-        role: "user",
-        content: imageUrl ? content : prompt,
-      },
-    ],
+  return { prompt, content, rawCategory, rawTags };
+}
+
+function estimateAiCost(rows: CsvRow[], categories: CategoryOption[]): AiEstimate {
+  const outputTokens = Number(process.env.AI_EST_OUTPUT_TOKENS ?? 600);
+  const costPer1k = Number(process.env.AI_COST_PER_1K_TOKENS_USD ?? 0.01);
+  const imageTokenBonus = Number(process.env.AI_IMAGE_TOKEN_BONUS ?? 0);
+
+  let totalTokens = 0;
+  rows.forEach((row) => {
+    const imageUrl = splitList(row.image_urls || row.images || row.image_url || row.image || "")[0];
+    const { prompt } = buildAiPrompt(row, categories, imageUrl);
+    const inputTokens = estimateTokens(prompt) + (imageUrl ? imageTokenBonus : 0);
+    totalTokens += inputTokens + outputTokens;
   });
 
-  const jsonPayload = extractJson(responseText);
-  if (!jsonPayload) {
-    throw new Error("AI response did not include JSON");
+  const perRowTokens = rows.length ? Math.ceil(totalTokens / rows.length) : 0;
+  const totalCostUsd = Number(((totalTokens / 1000) * costPer1k).toFixed(4));
+  const perRowCostUsd = rows.length ? Number((totalCostUsd / rows.length).toFixed(4)) : 0;
+  return { totalTokens, totalCostUsd, perRowTokens, perRowCostUsd };
+}
+
+async function normalizeRowWithAi(row: CsvRow, categories: CategoryOption[], imageUrl?: string) {
+  const { prompt, content, rawCategory, rawTags } = buildAiPrompt(row, categories, imageUrl);
+  const release = await acquireAiSlot();
+  try {
+    const responseText = await openRouterChat({
+      messages: [
+        {
+          role: "system",
+          content: "You are a luxury ecommerce merchandiser. Respond with JSON only.",
+        },
+        {
+          role: "user",
+          content: imageUrl ? content : prompt,
+        },
+      ],
+    });
+
+    const jsonPayload = extractJson(responseText);
+    if (!jsonPayload) {
+      throw new Error("AI response did not include JSON");
+    }
+
+    const parsed = JSON.parse(jsonPayload) as Record<string, unknown>;
+    const titleEn = String(parsed.title_en ?? "").trim();
+    if (!titleEn) {
+      throw new Error("AI response missing title_en");
+    }
+
+    const descriptionEn = String(parsed.description_en ?? "").trim();
+    const categorySlug = slugify(String(parsed.category_slug ?? parsed.category ?? rawCategory ?? ""));
+    const categoryName = String(parsed.category_name ?? "").trim();
+    const tags = normalizeTags(parsed.tags ?? rawTags).slice(0, 8);
+
+    const normalized: AiNormalized = {
+      titleEn,
+      descriptionEn: descriptionEn || undefined,
+      categorySlug: categorySlug || undefined,
+      categoryName: categoryName || undefined,
+      tags,
+    };
+
+    return normalized;
+  } finally {
+    release();
   }
+}
 
-  const parsed = JSON.parse(jsonPayload) as Record<string, unknown>;
-  const titleEn = String(parsed.title_en ?? "").trim();
-  if (!titleEn) {
-    throw new Error("AI response missing title_en");
+function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
   }
+}
 
-  const descriptionEn = String(parsed.description_en ?? "").trim();
-  const categorySlug = slugify(String(parsed.category_slug ?? parsed.category ?? rawCategory ?? ""));
-  const categoryName = String(parsed.category_name ?? "").trim();
-  const tags = normalizeTags(parsed.tags ?? rawTags).slice(0, 8);
+async function validateImageUrl(url: string, timeoutMs: number) {
+  if (!isHttpUrl(url)) {
+    return { url, ok: false, reason: "Invalid URL" };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let res = await fetch(url, { method: "HEAD", signal: controller.signal });
+    if (!res.ok || !res.headers.get("content-type")) {
+      res = await fetch(url, { method: "GET", signal: controller.signal });
+    }
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!res.ok) {
+      return { url, ok: false, reason: `HTTP ${res.status}` };
+    }
+    if (!contentType.startsWith("image/")) {
+      return { url, ok: false, reason: "Not an image" };
+    }
+    return { url, ok: true, reason: "" };
+  } catch (error) {
+    return { url, ok: false, reason: error instanceof Error ? error.message : "Fetch failed" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
-  const normalized: AiNormalized = {
-    titleEn,
-    descriptionEn: descriptionEn || undefined,
-    categorySlug: categorySlug || undefined,
-    categoryName: categoryName || undefined,
-    tags,
-  };
+async function validateImageUrls(urls: string[]) {
+  const timeoutMs = Number(process.env.AI_IMAGE_VALIDATE_TIMEOUT_MS ?? 6000);
+  const results = [];
+  for (const url of urls) {
+    results.push(await validateImageUrl(url, timeoutMs));
+  }
+  const validUrls = results.filter((item) => item.ok).map((item) => item.url);
+  const invalid = results.filter((item) => !item.ok).map((item) => ({ url: item.url, reason: item.reason }));
+  return { validUrls, invalid };
+}
 
-  const merged: CsvRow = { ...row };
-  merged.title_en = normalized.titleEn;
-  if (normalized.descriptionEn) merged.description_en = normalized.descriptionEn;
-  if (normalized.categorySlug) merged.category_slug = normalized.categorySlug;
-  if (normalized.categoryName) merged.category_name = normalized.categoryName;
-  if (normalized.tags.length) merged.tags = normalized.tags.join("|");
-  if (imageUrls.length) merged.image_urls = imageUrls.join("|");
-  return merged;
+function getRetryAfterMs(error: unknown) {
+  if (!error || typeof error !== "object") return null;
+  const retryAfterMs = (error as { retryAfterMs?: number }).retryAfterMs;
+  if (typeof retryAfterMs === "number") {
+    return retryAfterMs;
+  }
+  return null;
 }
 
 function parseXlsx(buffer: ArrayBuffer): CsvRow[] {
@@ -211,7 +299,12 @@ async function ensureUniqueSlug(baseSlug: string) {
   return unique;
 }
 
-async function resolveCategory(slug: string, name: string | undefined, shouldCreate: boolean) {
+async function resolveCategory(
+  slug: string,
+  name: string | undefined,
+  shouldCreate: boolean,
+  status: "ACTIVE" | "PENDING",
+) {
   const existing = await prisma.category.findUnique({ where: { slug } });
   if (existing) {
     return { id: existing.id, slug: existing.slug, nameEn: existing.nameEn, missing: false };
@@ -219,7 +312,7 @@ async function resolveCategory(slug: string, name: string | undefined, shouldCre
   if (!shouldCreate) {
     return { id: null, slug, nameEn: name ?? slug, missing: true };
   }
-  const created = await prisma.category.create({ data: { slug, nameEn: name ?? slug } });
+  const created = await prisma.category.create({ data: { slug, nameEn: name ?? slug, status } });
   return { id: created.id, slug: created.slug, nameEn: created.nameEn, missing: false };
 }
 
@@ -263,17 +356,19 @@ export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") ?? "";
   let rows: CsvRow[] = [];
   let previewPayload: PreviewRow[] | null = null;
+  let previewToken: string | null = null;
 
   if (usePreviewResults) {
     if (contentType.includes("application/json")) {
       let body: { previewRows?: PreviewRow[] } | null = null;
       try {
-        body = (await request.json()) as { previewRows?: PreviewRow[] };
+        body = (await request.json()) as { previewRows?: PreviewRow[]; previewToken?: string };
       } catch {
         logApiWarning(ctx, 400, { reason: "invalid_json" });
         return jsonError("Invalid JSON body", 400, ctx, { code: "INVALID_BODY" });
       }
       previewPayload = Array.isArray(body?.previewRows) ? body?.previewRows ?? [] : [];
+      previewToken = body?.previewToken ?? null;
     } else {
       let form: FormData;
       try {
@@ -283,17 +378,53 @@ export async function POST(request: Request) {
         return jsonError("Invalid form data", 400, ctx, { code: "INVALID_BODY" });
       }
       const previewField = form.get("previewRows") ?? form.get("preview");
-      if (typeof previewField === "string") {
-        previewPayload = JSON.parse(previewField) as PreviewRow[];
-      } else if (previewField instanceof File) {
-        const text = await previewField.text();
-        previewPayload = JSON.parse(text) as PreviewRow[];
+      try {
+        if (typeof previewField === "string") {
+          previewPayload = JSON.parse(previewField) as PreviewRow[];
+        } else if (previewField instanceof File) {
+          const text = await previewField.text();
+          previewPayload = JSON.parse(text) as PreviewRow[];
+        }
+      } catch {
+        logApiWarning(ctx, 400, { reason: "invalid_preview_json" });
+        return jsonError("Invalid preview payload", 400, ctx, { code: "INVALID_PREVIEW" });
+      }
+      const tokenField = form.get("previewToken");
+      if (typeof tokenField === "string") {
+        previewToken = tokenField;
       }
     }
 
     if (!previewPayload || previewPayload.length === 0) {
       logApiWarning(ctx, 400, { reason: "missing_preview_payload" });
       return jsonError("Preview results are required", 400, ctx, { code: "PREVIEW_REQUIRED" });
+    }
+
+    if (!previewToken) {
+      logApiWarning(ctx, 400, { reason: "missing_preview_token" });
+      return jsonError("Preview token is required", 400, ctx, { code: "PREVIEW_TOKEN_REQUIRED" });
+    }
+
+    try {
+      const validation = verifyPreviewToken(previewPayload, previewToken);
+      if (!validation.ok) {
+        logApiWarning(ctx, 400, { reason: "preview_token_invalid", detail: validation.reason });
+        return jsonError(validation.reason ?? "Invalid preview token", 400, ctx, {
+          code: "PREVIEW_TOKEN_INVALID",
+        });
+      }
+    } catch (error) {
+      logApiWarning(ctx, 400, { reason: "preview_token_error" });
+      return jsonError(error instanceof Error ? error.message : "Preview token error", 400, ctx, {
+        code: "PREVIEW_TOKEN_ERROR",
+      });
+    }
+
+    if (previewPayload.some((row) => row.error)) {
+      logApiWarning(ctx, 400, { reason: "preview_has_errors" });
+      return jsonError("Preview contains errors. Fix them before importing.", 400, ctx, {
+        code: "PREVIEW_HAS_ERRORS",
+      });
     }
 
     rows = previewRowsToCsvRows(previewPayload);
@@ -336,8 +467,14 @@ export async function POST(request: Request) {
 
   const aiModeEffective = aiMode && !usePreviewResults;
   const categoryOptions: CategoryOption[] = aiModeEffective
-    ? await prisma.category.findMany({ select: { slug: true, nameEn: true } })
+    ? await prisma.category.findMany({
+        where: { status: "ACTIVE" },
+        select: { slug: true, nameEn: true },
+      })
     : [];
+  const aiEstimate = aiModeEffective ? estimateAiCost(rows, categoryOptions) : null;
+  const imageValidationEnabled = process.env.IMPORT_VALIDATE_IMAGES !== "false" && !usePreviewResults;
+  const categoryCreateStatus: "ACTIVE" | "PENDING" = aiMode ? "PENDING" : "ACTIVE";
 
   let created = 0;
   const errors: ImportError[] = [];
@@ -345,34 +482,75 @@ export async function POST(request: Request) {
 
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
-    let normalizedRow = row;
+    let normalizedRow: CsvRow = { ...row };
+    const rowNumber = Number(normalizedRow.__row ?? index + 2);
+    const warnings: string[] = [];
+
+    const rawImageUrls = splitList(
+      normalizedRow.image_urls || normalizedRow.images || normalizedRow.image_url || normalizedRow.image,
+    );
+    let imageUrls = rawImageUrls;
+    let invalidImageDetails = "";
+    if (imageValidationEnabled && rawImageUrls.length > 0) {
+      const validation = await validateImageUrls(rawImageUrls);
+      imageUrls = validation.validUrls;
+      if (validation.invalid.length) {
+        invalidImageDetails = validation.invalid
+          .map((item) => `${item.url} (${item.reason})`)
+          .join("; ");
+        warnings.push(`Invalid image URLs removed: ${invalidImageDetails}`);
+      }
+    }
+    if (imageUrls.length) {
+      normalizedRow.image_urls = imageUrls.join("|");
+    }
+
     if (aiModeEffective) {
       try {
-        normalizedRow = await normalizeRowWithAi(row, categoryOptions);
+        const aiNormalized = await normalizeRowWithAi(normalizedRow, categoryOptions, imageUrls[0]);
+        normalizedRow = {
+          ...normalizedRow,
+          title_en: aiNormalized.titleEn,
+          description_en: aiNormalized.descriptionEn ?? normalizedRow.description_en,
+          category_slug: aiNormalized.categorySlug ?? normalizedRow.category_slug,
+          category_name: aiNormalized.categoryName ?? normalizedRow.category_name,
+          tags: aiNormalized.tags.length ? aiNormalized.tags.join("|") : normalizedRow.tags,
+        };
       } catch (error) {
+        const retryAfterMs = getRetryAfterMs(error);
+        if (retryAfterMs) {
+          const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
+          logApiWarning(ctx, 429, { reason: "ai_rate_limited", retryAfterSeconds });
+          return jsonError(`AI rate limit exceeded. Try again in ${retryAfterSeconds}s.`, 429, ctx, {
+            code: "AI_RATE_LIMITED",
+            retryAfterSeconds,
+          });
+        }
         errors.push({
-          row: Number(row.__row ?? index + 2),
-          title: row.title_en || row.title || row.name,
-          slug: row.slug,
+          row: rowNumber,
+          title: normalizedRow.title_en || normalizedRow.title || normalizedRow.name,
+          slug: normalizedRow.slug,
           message: error instanceof Error ? error.message : "AI normalization failed.",
         });
         continue;
       }
     }
+
     const title = normalizedRow.title_en || normalizedRow.title || normalizedRow.name || "";
     const slugInput = normalizedRow.slug;
     const priceValue = normalizedRow.price ?? normalizedRow.price_usd ?? normalizedRow.amount;
     const currency = normalizedRow.currency || "USD";
     const description = normalizedRow.description_en || normalizedRow.description || null;
     const inventoryValue = normalizedRow.inventory ?? normalizedRow.stock ?? "0";
-    const imageUrls = splitList(
-      normalizedRow.image_urls || normalizedRow.images || normalizedRow.image_url || normalizedRow.image,
-    );
     const tags = splitList(normalizedRow.tags);
-    const rowNumber = Number(normalizedRow.__row ?? index + 2);
 
     let errorMessage: string | undefined;
-    if (!title || !priceValue) {
+    if (rawImageUrls.length > 0 && imageUrls.length === 0) {
+      errorMessage = invalidImageDetails
+        ? `No valid image URLs. ${invalidImageDetails}`
+        : "No valid image URLs.";
+    }
+    if (!errorMessage && (!title || !priceValue)) {
       errorMessage = "Missing required fields (title, price).";
     }
 
@@ -386,7 +564,6 @@ export async function POST(request: Request) {
       errorMessage = "Invalid slug.";
     }
 
-    const warnings: string[] = [];
     const categorySlug = normalizedRow.category_slug || normalizedRow.category;
     const categoryName = normalizedRow.category_name || normalizedRow.category;
     let categoryId: string | null = null;
@@ -394,12 +571,14 @@ export async function POST(request: Request) {
     if (categorySlug) {
       const normalizedSlug = slugify(categorySlug);
       if (normalizedSlug) {
-        const category = await resolveCategory(normalizedSlug, categoryName, !previewMode);
+        const category = await resolveCategory(normalizedSlug, categoryName, !previewMode, categoryCreateStatus);
         resolvedCategory = { slug: category.slug, nameEn: category.nameEn, missing: category.missing };
         if (!previewMode) {
           categoryId = category.id;
         } else if (category.missing) {
-          warnings.push("Category will be created");
+          warnings.push(
+            categoryCreateStatus === "PENDING" ? "Category pending approval" : "Category will be created",
+          );
         }
       }
     }
@@ -480,12 +659,30 @@ export async function POST(request: Request) {
   }
 
   if (previewMode) {
-    logApiSuccess(ctx, 200, { preview: previewRows.length, errors: errors.length, aiMode, previewMode });
+    let previewTokenValue = "";
+    try {
+      const ttlSeconds = Number(process.env.AI_PREVIEW_TTL_SECONDS ?? 3600);
+      previewTokenValue = signPreviewRows(previewRows, ttlSeconds);
+    } catch (error) {
+      logApiWarning(ctx, 400, { reason: "preview_token_failed" });
+      return jsonError(error instanceof Error ? error.message : "Unable to sign preview", 400, ctx, {
+        code: "PREVIEW_TOKEN_ERROR",
+      });
+    }
+
+    logApiSuccess(ctx, 200, {
+      preview: previewRows.length,
+      errors: errors.length,
+      aiMode,
+      previewMode,
+    });
     return jsonOk(
       {
         preview: previewRows,
         errors,
         errorsCsv: errors.length ? errorsToCsv(errors) : "",
+        previewToken: previewTokenValue,
+        estimate: aiEstimate,
       },
       ctx,
     );

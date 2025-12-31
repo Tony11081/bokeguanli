@@ -186,10 +186,12 @@ export async function getProductsByCategory(
 }
 
 function buildMockCategoryTree() {
-  const base = mockCategories().map((category) => ({
-    ...category,
-    children: [] as typeof category[],
-  }));
+  const base = mockCategories()
+    .filter((category) => category.status === "ACTIVE")
+    .map((category) => ({
+      ...category,
+      children: [] as typeof category[],
+    }));
   const map = new Map(base.map((category) => [category.id, category]));
   base.forEach((category) => {
     if (category.parentId) {
@@ -203,7 +205,8 @@ export async function getCategories(): Promise<CategoryWithChildren[]> {
   noStore();
   try {
     return await prisma.category.findMany({
-      include: { children: true },
+      where: { status: "ACTIVE" },
+      include: { children: { where: { status: "ACTIVE" } } },
       orderBy: [{ parentId: "asc" }, { nameEn: "asc" }],
     });
   } catch (error) {
@@ -218,9 +221,9 @@ export async function getCategories(): Promise<CategoryWithChildren[]> {
 export async function getCategoryBySlug(slug: string): Promise<CategoryWithRelations | null> {
   noStore();
   try {
-    return await prisma.category.findUnique({
-      where: { slug },
-      include: { parent: true, children: true },
+    return await prisma.category.findFirst({
+      where: { slug, status: "ACTIVE" },
+      include: { parent: true, children: { where: { status: "ACTIVE" } } },
     });
   } catch (error) {
     if (isProd) {
@@ -283,7 +286,7 @@ export async function getLiveSuggestions(query: string) {
         take: 6,
       }),
       prisma.category.findMany({
-        where: { nameEn: { contains: term, mode: "insensitive" } },
+        where: { nameEn: { contains: term, mode: "insensitive" }, status: "ACTIVE" },
         take: 6,
       }),
     ]);

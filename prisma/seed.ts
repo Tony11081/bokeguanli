@@ -181,6 +181,7 @@ async function main() {
         nameEn: category.name,
         slug: category.slug,
         parentId: category.parentSlug ? categoryIds[category.parentSlug] : null,
+        status: "ACTIVE",
       },
     });
 

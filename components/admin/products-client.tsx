@@ -34,6 +34,7 @@ export function ProductsClient() {
   const [bulkAction, setBulkAction] = useState("");
   const [bulkValue, setBulkValue] = useState("");
   const [importing, setImporting] = useState(false);
+  const [aiAssist, setAiAssist] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
 
   const allSelected = useMemo(
@@ -102,13 +103,14 @@ export function ProductsClient() {
     }
   };
 
-  const handleImport = async (file: File) => {
+  const handleImport = async (file: File, useAi: boolean) => {
     setImporting(true);
     setImportResult(null);
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/admin/products/import", {
+      const endpoint = useAi ? "/api/admin/products/import?mode=ai" : "/api/admin/products/import";
+      const res = await fetch(endpoint, {
         method: "POST",
         body: formData,
       });
@@ -223,10 +225,18 @@ export function ProductsClient() {
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) {
-                  handleImport(file);
+                  handleImport(file, aiAssist);
                 }
               }}
             />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={aiAssist}
+              onChange={(event) => setAiAssist(event.target.checked)}
+            />
+            AI assist (translate, generate titles, categorize)
           </label>
           <div className="text-sm text-muted-foreground">
             <a className="underline underline-offset-4" href="/templates/products-template.csv" download>

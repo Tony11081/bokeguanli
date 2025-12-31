@@ -25,7 +25,7 @@ export default async function AdminProductsPage() {
       <div className="space-y-1">
         <p className="text-xs uppercase tracking-[0.2em] text-muted">Admin</p>
         <h1 className="font-display text-3xl leading-tight">Products</h1>
-        <p className="text-sm text-muted">Manage catalog items, bulk updates, and CSV imports.</p>
+        <p className="text-sm text-muted">Manage catalog items, bulk updates, and CSV/Excel imports.</p>
       </div>
       <Suspense fallback={<div className="text-sm text-muted">Loading...</div>}>
         <ProductsClient />

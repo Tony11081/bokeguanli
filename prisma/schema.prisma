@@ -41,6 +41,12 @@ enum DiscountScope {
   PRODUCT
 }
 
+enum InventoryAlertStatus {
+  PENDING
+  NOTIFIED
+  CANCELED
+}
+
 enum CategoryStatus {
   ACTIVE
   PENDING
@@ -133,6 +139,23 @@ model Product {
   orderItems OrderItem[]
   wishlist   WishlistItem[]
   discounts  Discount[]
+  alerts     InventoryAlert[]
+}
+
+model InventoryAlert {
+  id         String               @id @default(cuid())
+  productId  String
+  email      String
+  status     InventoryAlertStatus @default(PENDING)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  notifiedAt DateTime?
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, email])
+  @@index([status])
+  @@index([email])
 }
 
 model Discount {

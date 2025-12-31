@@ -1,5 +1,8 @@
 import { OrderStatus, Prisma, TrackingStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { sendEmail } from "@/lib/email";
+import { buildOrderStatusEmail } from "@/lib/email/templates";
+import { getSiteUrl } from "@/lib/utils/site";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
 import { getAdminSession } from "@/lib/auth/admin";
 
@@ -150,6 +153,38 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       },
       include: { items: true, shipments: true },
     });
+
+    const statusForEmail = body.status;
+    if (
+      statusForEmail &&
+      statusForEmail !== order.status &&
+      (statusForEmail === "CONFIRMED" || statusForEmail === "SHIPPED" || statusForEmail === "DELIVERED")
+    ) {
+      const trackUrl = `${getSiteUrl(request.headers.get("origin") ?? undefined)}/track-order?orderNumber=${updated.orderNumber}&email=${encodeURIComponent(updated.email)}`;
+      const emailTemplate = buildOrderStatusEmail({
+        orderNumber: updated.orderNumber,
+        status: statusForEmail,
+        items: updated.items.map((item) => ({
+          title: item.titleSnapshot ?? "Item",
+          qty: item.qty,
+          price: Number(item.price),
+          currency: item.currency,
+        })),
+        trackUrl,
+        trackingNumber: updated.shipments[0]?.trackingNumber,
+        carrier: updated.shipments[0]?.carrier,
+      });
+      try {
+        await sendEmail({
+          to: updated.email,
+          subject: emailTemplate.subject,
+          text: emailTemplate.text,
+          html: emailTemplate.html,
+        });
+      } catch (emailError) {
+        logApiError(ctx, 500, emailError, { orderId: updated.id, reason: "status_email_failed" });
+      }
+    }
 
     logApiSuccess(ctx, 200, { orderId: updated.id });
     return jsonOk({ order: updated }, ctx);

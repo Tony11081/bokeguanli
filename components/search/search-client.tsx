@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Clock, Search, X } from "lucide-react";
+import { trackEvent } from "@/lib/analytics/client";
 import { useSearchSuggestions } from "@/lib/hooks/useSearchSuggestions";
 import { Price } from "@/components/ui/price";
 import { useToast } from "@/lib/hooks/useToast";
@@ -66,9 +67,10 @@ export function SearchClient() {
     }
   };
 
-  const handleSubmit = (term: string) => {
+  const handleSubmit = (term: string, source = "typed") => {
     const normalized = term.trim();
     if (!normalized) return;
+    trackEvent("search_submit", { query: normalized, source });
     saveRecent(normalized);
     router.push(`/search/results?q=${encodeURIComponent(normalized)}`);
   };
@@ -99,7 +101,7 @@ export function SearchClient() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") handleSubmit(query);
+                if (e.key === "Enter") handleSubmit(query, "typed");
               }}
               autoFocus
               placeholder="Search bags, shoes, brands..."
@@ -144,7 +146,7 @@ export function SearchClient() {
                   className="rounded-full border border-border bg-contrast px-4 py-2 text-sm text-ink transition hover:border-ink"
                   onClick={() => {
                     setQuery(item);
-                    handleSubmit(item);
+                    handleSubmit(item, "trending");
                   }}
                 >
                   {item}
@@ -174,7 +176,7 @@ export function SearchClient() {
                     <button
                       type="button"
                       className="flex items-center gap-1 text-ink"
-                      onClick={() => handleSubmit(item)}
+                      onClick={() => handleSubmit(item, "recent")}
                     >
                       <Clock size={14} className="text-muted" />
                       <span>{item}</span>
@@ -202,7 +204,13 @@ export function SearchClient() {
                       <button
                         key={product.id}
                         type="button"
-                        onClick={() => router.push(`/product/${product.slug}`)}
+                        onClick={() => {
+                          trackEvent("search_suggestion_product_click", {
+                            productId: product.id,
+                            slug: product.slug,
+                          });
+                          router.push(`/product/${product.slug}`);
+                        }}
                         className="group flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition hover:border-ink"
                       >
                         <div className="relative h-14 w-14 overflow-hidden rounded-md bg-contrast">
@@ -236,7 +244,7 @@ export function SearchClient() {
                       key={brand}
                       type="button"
                       className="rounded-full border border-border bg-contrast px-3 py-2 text-xs uppercase tracking-[0.18em] text-ink"
-                      onClick={() => handleSubmit(brand)}
+                      onClick={() => handleSubmit(brand, "brand")}
                     >
                       {brand}
                     </button>
@@ -251,7 +259,7 @@ export function SearchClient() {
                       key={category.id}
                       type="button"
                       className="rounded-full border border-border bg-contrast px-3 py-2 text-sm text-ink"
-                      onClick={() => handleSubmit(category.nameEn)}
+                      onClick={() => handleSubmit(category.nameEn, "category")}
                     >
                       {category.nameEn}
                     </button>

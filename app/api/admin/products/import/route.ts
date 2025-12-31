@@ -360,7 +360,7 @@ export async function POST(request: Request) {
 
   if (usePreviewResults) {
     if (contentType.includes("application/json")) {
-      let body: { previewRows?: PreviewRow[] } | null = null;
+        let body: { previewRows?: PreviewRow[]; previewToken?: string } | null = null;
       try {
         body = (await request.json()) as { previewRows?: PreviewRow[]; previewToken?: string };
       } catch {

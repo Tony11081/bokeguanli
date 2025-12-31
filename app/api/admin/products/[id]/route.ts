@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
 import { getAdminSession } from "@/lib/auth/admin";
 import { slugify } from "@/lib/utils/slug";
+import { notifyBackInStock } from "@/lib/data/inventory-alerts";
 
 type ProductInput = {
   titleEn?: string;
@@ -94,6 +95,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       logApiWarning(ctx, 404, { id });
       return jsonError("Product not found", 404, ctx, { code: "PRODUCT_NOT_FOUND" });
     }
+    const previousInventory = existing.inventory;
 
     const baseSlug = body.slug ? slugify(body.slug) : body.titleEn ? slugify(body.titleEn) : existing.slug;
     const slug = baseSlug ? await ensureUniqueSlug(baseSlug, id) : existing.slug;
@@ -131,6 +133,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       },
       include: { images: { orderBy: { sortOrder: "asc" } }, category: true },
     });
+
+    if (previousInventory <= 0 && product.inventory > 0) {
+      await notifyBackInStock({
+        id: product.id,
+        slug: product.slug,
+        titleEn: product.titleEn,
+      });
+    }
 
     logApiSuccess(ctx, 200, { productId: product.id });
     return jsonOk({ product }, ctx);

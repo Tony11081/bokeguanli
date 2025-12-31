@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { isProd } from "@/lib/utils/env";
 import { STRIPE_API_VERSION, safeJson } from "@/lib/utils/stripe";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
+import { buildOrderStatusEmail } from "@/lib/email/templates";
+import { sendEmail } from "@/lib/email";
+import { getSiteUrl } from "@/lib/utils/site";
 
 export async function POST(request: Request) {
   const ctx = createApiContext(request);
@@ -67,7 +70,7 @@ export async function POST(request: Request) {
         throw new Error("Line item missing product metadata");
       }
 
-      await createOrder({
+      const order = await createOrder({
         email: (session.customer_details?.email ?? session.customer_email ?? "").toLowerCase(),
         stripeSessionId: session.id,
         orderNumber,
@@ -92,6 +95,31 @@ export async function POST(request: Request) {
           ],
         },
       });
+
+      const trackUrl = `${getSiteUrl()}/track-order?orderNumber=${order.orderNumber}&email=${encodeURIComponent(order.email)}`;
+      const emailTemplate = buildOrderStatusEmail({
+        orderNumber: order.orderNumber,
+        status: "CONFIRMED",
+        items: order.items.map((item) => ({
+          title: item.titleSnapshot ?? "Item",
+          qty: item.qty,
+          price: Number(item.price),
+          currency: item.currency,
+        })),
+        trackUrl,
+        trackingNumber: order.shipments[0]?.trackingNumber,
+        carrier: order.shipments[0]?.carrier,
+      });
+      try {
+        await sendEmail({
+          to: order.email,
+          subject: emailTemplate.subject,
+          text: emailTemplate.text,
+          html: emailTemplate.html,
+        });
+      } catch (emailError) {
+        logApiError(ctx, 500, emailError, { sessionId: session.id, reason: "order_email_failed" });
+      }
     }
 
     logApiSuccess(ctx, 200, { event: event.type });

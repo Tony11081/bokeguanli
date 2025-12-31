@@ -1,4 +1,4 @@
-# UOOTD Luxury Commerce (Next.js + Prisma + Stripe)
+# NEWUOOTD Luxury Commerce (Next.js + Prisma + Stripe)
 
 ## Tech stack
 - Next.js App Router (TypeScript, Tailwind v4)
@@ -12,6 +12,7 @@ Copy `.env.example` to `.env` and fill:
 - `DATABASE_URL`
 - `NEXTAUTH_URL`, `NEXTAUTH_SECRET`
 - `NEXT_PUBLIC_SITE_URL` (e.g., `https://yourdomain.com`)
+- Analytics (optional): `NEXT_PUBLIC_ANALYTICS_PROVIDER` (`none` | `ga4` | `posthog`), `NEXT_PUBLIC_GA_ID`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`
 - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
 - `PAYMENT_MODE` (`invoice` default, set to `stripe` to enable Stripe checkout UI)
 - `NEXT_PUBLIC_PAYMENT_MODE` (same as above for client toggles)
@@ -19,6 +20,7 @@ Copy `.env.example` to `.env` and fill:
 - Optional: `ADMIN_PASSWORD` to enable password sign-in for admins
 - SMTP (for request and payment-link emails): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SUPPORT_EMAIL`
 - Admin access allowlist: `ADMIN_EMAILS` (comma-separated)
+- Inventory alerts: `NEXT_PUBLIC_LOW_STOCK_THRESHOLD` (default 5)
 - Optional: Google/Email auth, S3 storage, PayPal keys
 - AI import (OpenRouter): `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`, `AI_IMPORT_ENABLED`
   - Preview signing + limits: `AI_PREVIEW_SECRET`, `AI_PREVIEW_TTL_SECONDS`, `AI_RATE_LIMIT_PER_MINUTE`, `AI_CONCURRENCY_LIMIT`
@@ -79,7 +81,16 @@ Download templates at `/templates/products-template.csv` and `/templates/product
 - Use "Preview AI" to review the normalized rows, then enable "Use preview results" to import without re-running AI.
 - Preview results are signed with `AI_PREVIEW_SECRET` and expire after `AI_PREVIEW_TTL_SECONDS`.
 
-Uploads are saved to `/public/uploads` by default. For production, wire this to object storage (S3/R2) and update the upload endpoint.
+Uploads are saved to `/public/uploads` by default. To use object storage, set `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. Optional: `S3_ENDPOINT` (R2/MinIO), `S3_PUBLIC_URL` (CDN), `S3_FORCE_PATH_STYLE=true` (R2).
+
+## Inventory alerts
+- PDP shows "Notify me" when inventory is 0.
+- When inventory transitions from 0 to positive, pending subscribers receive a back-in-stock email.
+- Admin product table highlights low-stock inventory using `NEXT_PUBLIC_LOW_STOCK_THRESHOLD`.
+
+## Analytics
+- Set `NEXT_PUBLIC_ANALYTICS_PROVIDER=ga4` with `NEXT_PUBLIC_GA_ID` or `NEXT_PUBLIC_ANALYTICS_PROVIDER=posthog` with `NEXT_PUBLIC_POSTHOG_KEY`.
+- Page views + key events are tracked (search, PDP view, add to bag, submit request).
 
 ## Health endpoint
 - `GET /api/health` returns version + database connectivity.
@@ -92,5 +103,6 @@ Uploads are saved to `/public/uploads` by default. For production, wire this to 
 ## Tests
 - `npm run lint`
 - `npm run typecheck`
-- (Add Playwright for the QA flow as needed)
+- `npx playwright install` (one-time)
+- `npx playwright test`
 

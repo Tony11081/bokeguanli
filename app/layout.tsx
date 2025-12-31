@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
+import { Suspense } from "react";
 import { BottomNav } from "@/components/layout/bottom-nav";
+import { AnalyticsScripts } from "@/components/analytics/analytics-scripts";
+import { AnalyticsTracker } from "@/components/analytics/analytics-tracker";
 import { Toaster } from "@/components/ui/toaster";
 import { BRAND_NAME, DEFAULT_OG_IMAGE, getSiteUrl } from "@/lib/utils/site";
 import "./globals.css";
@@ -65,12 +68,16 @@ export default function RootLayout({
         className={`${inter.variable} ${playfair.variable} bg-background text-ink antialiased`}
       >
         <Providers>
+          <Suspense fallback={null}>
+            <AnalyticsTracker />
+          </Suspense>
           <div className="min-h-screen bg-background text-ink">
             <div className="pb-20 md:pb-0">{children}</div>
             <BottomNav />
           </div>
           <Toaster />
         </Providers>
+        <AnalyticsScripts />
       </body>
     </html>
   );

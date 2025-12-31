@@ -21,6 +21,20 @@ type PaymentLinkInput = {
   trackUrl?: string;
 };
 
+type OrderStatusEmailInput = {
+  orderNumber: string;
+  status: "CONFIRMED" | "SHIPPED" | "DELIVERED";
+  items?: EmailItem[];
+  trackUrl?: string;
+  trackingNumber?: string | null;
+  carrier?: string | null;
+};
+
+type BackInStockInput = {
+  productTitle: string;
+  productUrl: string;
+};
+
 function escapeHtml(value: string) {
   return value
     .replace(/&/g, "&amp;")
@@ -116,5 +130,74 @@ export function buildPaymentLinkEmail(input: PaymentLinkInput) {
   if (input.trackUrl) {
     textLines.push(`Track: ${input.trackUrl}`);
   }
+  return { subject, html, text: textLines.join("\n") };
+}
+
+export function buildOrderStatusEmail(input: OrderStatusEmailInput) {
+  const statusCopy = {
+    CONFIRMED: {
+      title: "Order confirmed",
+      subject: `Order confirmed ${input.orderNumber}`,
+      message: "We have received your payment and will begin preparing your order.",
+    },
+    SHIPPED: {
+      title: "Order shipped",
+      subject: `Your order has shipped ${input.orderNumber}`,
+      message: "Your order is on the way.",
+    },
+    DELIVERED: {
+      title: "Order delivered",
+      subject: `Order delivered ${input.orderNumber}`,
+      message: "Your order has been delivered. We hope you love it.",
+    },
+  } as const;
+
+  const copy = statusCopy[input.status];
+  const trackingDetails = input.trackingNumber
+    ? `<p style="margin:8px 0 0;"><strong>Tracking:</strong> ${escapeHtml(
+        input.trackingNumber,
+      )}${input.carrier ? ` (${escapeHtml(input.carrier)})` : ""}</p>`
+    : "";
+  const itemsHtml = input.items?.length
+    ? `<p style="margin:16px 0 8px;"><strong>Items:</strong></p>${renderItems(input.items)}`
+    : "";
+
+  const body = `
+    <p style="margin:0 0 12px;"><strong>Order:</strong> ${escapeHtml(input.orderNumber)}</p>
+    <p style="margin:0 0 12px;">${copy.message}</p>
+    ${trackingDetails}
+    ${itemsHtml}
+  `;
+
+  const html = renderLayout(copy.title, body, input.trackUrl ? { label: "Track your order", href: input.trackUrl } : undefined);
+  const textLines = [
+    `${copy.title} - ${copy.message}`,
+    `Order: ${input.orderNumber}`,
+    input.trackingNumber ? `Tracking: ${input.trackingNumber}${input.carrier ? ` (${input.carrier})` : ""}` : "",
+    input.items?.length
+      ? ["Items:", ...input.items.map((item) => `- ${item.qty} x ${item.title} (${formatPrice(item.price, item.currency)})`)].join("\n")
+      : "",
+    input.trackUrl ? `Track: ${input.trackUrl}` : "",
+  ].filter(Boolean);
+
+  return { subject: copy.subject, html, text: textLines.join("\n") };
+}
+
+export function buildBackInStockEmail(input: BackInStockInput) {
+  const subject = `Back in stock: ${input.productTitle}`;
+  const body = `
+    <p style="margin:0 0 12px;">Good news - the item you requested is available again.</p>
+    <p style="margin:0 0 12px;"><strong>${escapeHtml(input.productTitle)}</strong></p>
+    <p style="margin:0 0 12px;">Tap below to view the product and place your order.</p>
+  `;
+  const html = renderLayout("Back in stock", body, {
+    label: "View product",
+    href: input.productUrl,
+  });
+  const textLines = [
+    "Back in stock",
+    input.productTitle,
+    `View: ${input.productUrl}`,
+  ];
   return { subject, html, text: textLines.join("\n") };
 }

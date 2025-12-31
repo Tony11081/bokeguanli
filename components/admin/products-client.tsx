@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/lib/hooks/useToast";
 
@@ -59,6 +60,7 @@ type PreviewEstimate = {
 
 export function ProductsClient() {
   const toast = useToast();
+  const lowStockThreshold = Number(process.env.NEXT_PUBLIC_LOW_STOCK_THRESHOLD ?? "5");
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -518,7 +520,17 @@ export function ProductsClient() {
                   <td className="py-3 pr-2">
                     {product.currency} {product.price}
                   </td>
-                  <td className="py-3 pr-2">{product.inventory}</td>
+                  <td className="py-3 pr-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{product.inventory}</span>
+                      {product.inventory <= 0 && (
+                        <Badge tone="solid">Out of stock</Badge>
+                      )}
+                      {product.inventory > 0 && product.inventory <= lowStockThreshold && (
+                        <Badge tone="outline">Low stock</Badge>
+                      )}
+                    </div>
+                  </td>
                   <td className="py-3 pr-2">{product.isActive ? "Active" : "Inactive"}</td>
                   <td className="py-3 pr-2">
                     <Link href={`/admin/products/${product.id}`} className="underline underline-offset-4">

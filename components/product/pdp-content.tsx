@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, Truck, PhoneCall } from "lucide-react";
 import type { ProductWithRelations } from "@/lib/data/products";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { PdpLightbox } from "@/components/product/pdp-lightbox";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/lib/hooks/useToast";
+import { trackEvent } from "@/lib/analytics/client";
 
 type Props = {
   product: ProductWithRelations;
@@ -31,9 +32,13 @@ export function PdpContent({ product, paymentMode = "invoice" }: Props) {
   const addItem = useBagStore((s) => s.addItem);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [notifyEmail, setNotifyEmail] = useState("");
+  const [notifyLoading, setNotifyLoading] = useState(false);
+  const [notifySent, setNotifySent] = useState(false);
   const { toast } = useToast();
 
   const availability = product.inventory > 0 ? "Ready to ship" : "Backorder";
+  const isOutOfStock = product.inventory <= 0;
   const trustItems = [
     { icon: ShieldCheck, label: "Secure checkout" },
     { icon: Truck, label: "Tracked shipping" },
@@ -50,6 +55,7 @@ export function PdpContent({ product, paymentMode = "invoice" }: Props) {
       quantity: 1,
       image: product.images[0]?.url,
     });
+    trackEvent("add_to_bag", { productId: product.id, slug: product.slug, price, currency: product.currency });
     toast({
       title: "Added to bag",
       description: product.titleEn,
@@ -59,8 +65,52 @@ export function PdpContent({ product, paymentMode = "invoice" }: Props) {
 
   const handleRequest = () => {
     handleAdd();
+    trackEvent("request_invoice", { productId: product.id, slug: product.slug });
     router.push("/bag");
   };
+
+  const handleNotify = async () => {
+    if (!notifyEmail.trim()) {
+      toast({
+        title: "Email required",
+        description: "Enter your email to get a back-in-stock alert.",
+        variant: "error",
+      });
+      return;
+    }
+    if (notifyLoading) return;
+    setNotifyLoading(true);
+    try {
+      const res = await fetch("/api/stock/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id, email: notifyEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message ?? "Unable to subscribe");
+      }
+      setNotifySent(true);
+      trackEvent("stock_notify_submitted", { productId: product.id, slug: product.slug });
+      toast({
+        title: "You’re on the list",
+        description: "We’ll email you when this item is back in stock.",
+        variant: "success",
+      });
+    } catch (error) {
+      toast({
+        title: "Unable to subscribe",
+        description: error instanceof Error ? error.message : "Try again later.",
+        variant: "error",
+      });
+    } finally {
+      setNotifyLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    trackEvent("product_view", { productId: product.id, slug: product.slug, price, currency: product.currency });
+  }, [product.id, product.slug, price, product.currency]);
 
   return (
     <div className="pb-28">
@@ -152,6 +202,33 @@ export function PdpContent({ product, paymentMode = "invoice" }: Props) {
         </div>
         {!isInvoiceMode && (
           <p className="text-xs text-muted">Buy now will be enabled when Stripe is configured.</p>
+        )}
+
+        {isOutOfStock && (
+          <div className="mt-2 rounded-xl border border-border bg-contrast px-4 py-3">
+            <p className="text-sm font-medium">Out of stock</p>
+            <p className="text-xs text-muted">
+              Leave your email and we’ll notify you as soon as this item returns.
+            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input
+                type="email"
+                placeholder="Email address"
+                value={notifyEmail}
+                onChange={(event) => setNotifyEmail(event.target.value)}
+                className="w-full rounded-full border border-border bg-surface px-4 py-2 text-sm"
+              />
+              <Button
+                size="sm"
+                className="rounded-full"
+                loading={notifyLoading}
+                onClick={handleNotify}
+                disabled={notifyLoading || notifySent}
+              >
+                {notifySent ? "Subscribed" : "Notify me"}
+              </Button>
+            </div>
+          </div>
         )}
 
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-contrast px-4 py-3">

@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: { canonical: url },
     openGraph: {
-      type: "product",
+      type: "website",
       url,
       title,
       description,
@@ -113,7 +113,6 @@ export default async function ProductPage({ params }: Props) {
     <main className="min-h-screen bg-background px-4 pb-20 pt-4 sm:px-6 md:px-8">
       <script
         type="application/ld+json"
-        // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <PdpContent product={product} paymentMode={paymentMode} />

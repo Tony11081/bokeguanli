@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Search } from "lucide-react";
+import { trackEvent } from "@/lib/analytics/client";
 import { useProducts } from "@/lib/hooks/useProducts";
 import { MasonryGrid } from "@/components/home/masonry-grid";
 import { useToast } from "@/lib/hooks/useToast";
@@ -29,9 +30,15 @@ export function SearchResultsClient() {
     setQuery(initialQuery);
   }, [initialQuery]);
 
+  useEffect(() => {
+    if (!query || isFetching) return;
+    trackEvent("search_results_view", { query, results: products.length });
+  }, [query, products.length, isFetching]);
+
   const handleSubmit = (term: string) => {
     const normalized = term.trim();
     if (!normalized) return;
+    trackEvent("search_submit", { query: normalized, source: "results" });
     const params = new URLSearchParams(searchParams.toString());
     params.set("q", normalized);
     router.replace(`/search/results?${params.toString()}`);

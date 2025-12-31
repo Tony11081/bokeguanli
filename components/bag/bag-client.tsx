@@ -3,12 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useBagStore } from "@/lib/state/bag-store";
 import { formatPrice } from "@/lib/utils/format";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/lib/hooks/useToast";
+import { trackEvent } from "@/lib/analytics/client";
 
 type BagClientProps = {
   paymentMode?: "invoice" | "stripe";
@@ -40,11 +41,18 @@ export function BagClient({ paymentMode = "invoice" }: BagClientProps) {
     return { subtotal, shippingEstimate, total };
   }, [items]);
 
+  useEffect(() => {
+    if (items.length > 0) {
+      trackEvent("bag_view", { items: items.length, total: summary.total });
+    }
+  }, [items.length, summary.total]);
+
   const submitRequest = async () => {
     if (submitting) return;
     setSubmitting(true);
     setError(null);
     setRequestNumber(null);
+    trackEvent("purchase_request_started", { items: items.length, total: summary.total });
     try {
       const res = await fetch("/api/purchase/request", {
         method: "POST",
@@ -75,6 +83,7 @@ export function BagClient({ paymentMode = "invoice" }: BagClientProps) {
       }
       setRequestNumber(data.orderNumber);
       clear();
+      trackEvent("purchase_request_success", { orderNumber: data.orderNumber, total: summary.total });
       toast({
         title: "Request received",
         description: `Reference ${data.orderNumber}`,
@@ -83,6 +92,7 @@ export function BagClient({ paymentMode = "invoice" }: BagClientProps) {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unable to submit request";
       setError(message);
+      trackEvent("purchase_request_failed", { message });
       toast({
         title: "Request failed",
         description: message,
@@ -146,7 +156,10 @@ export function BagClient({ paymentMode = "invoice" }: BagClientProps) {
                 <button
                   type="button"
                   className="text-muted transition hover:text-ink"
-                  onClick={() => removeItem(item.productId)}
+                  onClick={() => {
+                    removeItem(item.productId);
+                    trackEvent("bag_item_removed", { productId: item.productId });
+                  }}
                   aria-label="Remove item"
                 >
                   <Trash2 size={16} />
@@ -158,7 +171,10 @@ export function BagClient({ paymentMode = "invoice" }: BagClientProps) {
                   value={item.quantity}
                   min={1}
                   max={9}
-                  onChange={(val) => updateQuantity(item.productId, val)}
+                  onChange={(val) => {
+                    updateQuantity(item.productId, val);
+                    trackEvent("bag_quantity_changed", { productId: item.productId, qty: val });
+                  }}
                 />
                 <p className="text-base font-semibold">
                   {formatPrice(item.price * item.quantity, item.currency)}
@@ -294,7 +310,10 @@ export function BagClient({ paymentMode = "invoice" }: BagClientProps) {
               <span>Total</span>
               <span>{formatPrice(summary.total)}</span>
             </div>
-            <Link href="/checkout/address">
+            <Link
+              href="/checkout/address"
+              onClick={() => trackEvent("checkout_start", { items: items.length, total: summary.total })}
+            >
               <Button className="w-full rounded-full" size="lg">
                 Checkout
               </Button>

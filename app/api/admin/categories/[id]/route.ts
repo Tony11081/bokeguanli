@@ -6,7 +6,7 @@ type UpdateInput = {
   status?: "ACTIVE" | "PENDING";
 };
 
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const ctx = createApiContext(request);
   const session = await getAdminSession();
   if (!session) {
@@ -33,7 +33,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   }
 
   try {
-    const { id } = params;
+    const { id } = await params;
     const category = await prisma.category.update({
       where: { id },
       data: { status: body.status },

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning } from "@/lib/utils/api";
 import { getAdminSession } from "@/lib/auth/admin";
+import { notifyBackInStock } from "@/lib/data/inventory-alerts";
 
 type BulkAction =
   | "set_active"
@@ -56,8 +57,20 @@ export async function POST(request: Request) {
       if (typeof body.value !== "number") {
         return jsonError("Inventory value is required", 400, ctx, { code: "VALIDATION_FAILED" });
       }
+      const products = await prisma.product.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, slug: true, titleEn: true, inventory: true },
+      });
       const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { inventory: body.value } });
       updated = res.count;
+      if (body.value > 0) {
+        const restockTargets = products.filter((product) => product.inventory <= 0);
+        await Promise.all(
+          restockTargets.map((product) =>
+            notifyBackInStock({ id: product.id, slug: product.slug, titleEn: product.titleEn }),
+          ),
+        );
+      }
     } else if (body.action === "set_price") {
       if (typeof body.value !== "number") {
         return jsonError("Price value is required", 400, ctx, { code: "VALIDATION_FAILED" });
@@ -87,12 +100,16 @@ export async function POST(request: Request) {
       }
       const products = await prisma.product.findMany({ where: { id: { in: ids } } });
       await Promise.all(
-        products.map((product) =>
-          prisma.product.update({
+        products.map(async (product) => {
+          const nextInventory = product.inventory + body.value!;
+          await prisma.product.update({
             where: { id: product.id },
-            data: { inventory: product.inventory + body.value! },
-          }),
-        ),
+            data: { inventory: nextInventory },
+          });
+          if (product.inventory <= 0 && nextInventory > 0) {
+            await notifyBackInStock({ id: product.id, slug: product.slug, titleEn: product.titleEn });
+          }
+        }),
       );
       updated = products.length;
     } else if (body.action === "mark_new") {

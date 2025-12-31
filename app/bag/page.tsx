@@ -2,7 +2,8 @@ import { BagClient } from "@/components/bag/bag-client";
 import { paymentMode } from "@/lib/utils/env";
 
 export const metadata = {
-  title: "Bag | UOOTD",
+  title: "Bag",
+  robots: { index: false, follow: false },
 };
 
 export default function BagPage() {
@@ -12,3 +13,5 @@ export default function BagPage() {
     </main>
   );
 }
+
+

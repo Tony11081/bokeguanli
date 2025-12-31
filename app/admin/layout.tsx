@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 const navItems = [
@@ -9,6 +10,10 @@ const navItems = [
   { href: "/admin/orders", label: "Orders" },
   { href: "/admin/requests", label: "Requests" },
 ];
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (

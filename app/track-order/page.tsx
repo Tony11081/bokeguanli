@@ -1,7 +1,8 @@
 import { TrackOrderClient } from "@/components/order/track-order-client";
 
 export const metadata = {
-  title: "Track Order | UOOTD",
+  title: "Track Order",
+  robots: { index: false, follow: false },
 };
 
 export default function TrackOrderPage({
@@ -18,3 +19,5 @@ export default function TrackOrderPage({
     </main>
   );
 }
+
+

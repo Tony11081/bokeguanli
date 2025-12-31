@@ -4,7 +4,7 @@ import { AdminAuthState } from "@/components/admin/admin-auth-state";
 import { CategoriesClient } from "@/components/admin/categories-client";
 
 export const metadata = {
-  title: "Admin - Categories | UOOTD",
+  title: "Admin - Categories",
 };
 
 export default async function AdminCategoriesPage() {
@@ -32,3 +32,5 @@ export default async function AdminCategoriesPage() {
     </div>
   );
 }
+
+

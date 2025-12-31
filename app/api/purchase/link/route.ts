@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { safeJson } from "@/lib/utils/stripe";
 import { sendEmail } from "@/lib/email";
+import { buildPaymentLinkEmail } from "@/lib/email/templates";
+import { getSiteUrl } from "@/lib/utils/site";
 import { createApiContext, jsonError, jsonOk, logApiError, logApiSuccess, logApiWarning, maskEmail } from "@/lib/utils/api";
 import { getAdminSession } from "@/lib/auth/admin";
 
@@ -91,16 +93,18 @@ export async function POST(request: Request) {
     });
 
     const link = body.paymentLinkUrl ?? body.paypalInvoiceUrl ?? "";
+    const siteUrl = getSiteUrl(request.headers.get("origin") ?? undefined);
+    const trackUrl = `${siteUrl}/track-order?orderNumber=${order.orderNumber}&email=${encodeURIComponent(order.email)}`;
+    const emailTemplate = buildPaymentLinkEmail({
+      orderNumber: order.orderNumber,
+      paymentUrl: link,
+      trackUrl,
+    });
     await sendEmail({
       to: order.email,
-      subject: "Your secure payment link",
-      text: `Your payment link is ready: ${link}`,
-      html: `
-        <p>Your payment link is ready.</p>
-        <p><a href="${link}" style="display:inline-block;padding:12px 20px;border-radius:9999px;background:#111;color:#fff;text-decoration:none;">Open payment link</a></p>
-        <p>If the button does not work, copy and paste this URL:</p>
-        <p><a href="${link}">${link}</a></p>
-      `,
+      subject: emailTemplate.subject,
+      text: emailTemplate.text,
+      html: emailTemplate.html,
     });
 
     logApiSuccess(ctx, 200, { orderNumber: body.orderNumber, email: maskEmail(order.email) });

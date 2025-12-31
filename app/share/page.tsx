@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "Share | UOOTD",
+  title: "Share",
+  robots: { index: false, follow: false },
 };
 
 export default function SharePage() {
@@ -22,3 +23,5 @@ export default function SharePage() {
     </main>
   );
 }
+
+

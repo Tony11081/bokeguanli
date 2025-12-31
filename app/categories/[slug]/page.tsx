@@ -1,11 +1,41 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CategoryClient } from "@/components/categories/category-client";
 import { getCategoryBySlug } from "@/lib/data/products";
+import { BRAND_NAME, absoluteUrl } from "@/lib/utils/site";
 
 type Props = {
   params: { slug: string };
 };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const category = await getCategoryBySlug(params.slug);
+  if (!category) {
+    return {
+      title: "Category",
+      robots: { index: false, follow: false },
+    };
+  }
+  const title = category.nameEn;
+  const description = `Explore curated ${category.nameEn.toLowerCase()} from the ${BRAND_NAME} edit.`;
+  const url = absoluteUrl(`/categories/${category.slug}`);
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title,
+      description,
+      url,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+  };
+}
 
 export default async function CategoryPage({ params }: Props) {
   const { slug } = params;

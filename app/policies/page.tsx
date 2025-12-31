@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "Policies | UOOTD",
+  title: "Policies",
 };
 
 export default function PoliciesPage() {
@@ -42,3 +42,5 @@ export default function PoliciesPage() {
     </main>
   );
 }
+
+

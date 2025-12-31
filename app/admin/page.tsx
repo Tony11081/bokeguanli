@@ -4,7 +4,7 @@ import { isAdminEmail } from "@/lib/auth/admin";
 import { AdminAuthState } from "@/components/admin/admin-auth-state";
 
 export const metadata = {
-  title: "Admin | UOOTD",
+  title: "Admin",
 };
 
 const cards = [
@@ -50,3 +50,5 @@ export default async function AdminOverviewPage() {
     </div>
   );
 }
+
+

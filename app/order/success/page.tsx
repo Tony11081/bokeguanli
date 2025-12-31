@@ -14,7 +14,8 @@ type Props = {
 };
 
 export const metadata = {
-  title: "Order Success | UOOTD",
+  title: "Order Success",
+  robots: { index: false, follow: false },
 };
 
 const ORDER_INCLUDE = {
@@ -239,3 +240,5 @@ export default async function OrderSuccessPage({ searchParams }: Props) {
     </main>
   );
 }
+
+

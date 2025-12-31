@@ -5,7 +5,7 @@ import { isAdminEmail } from "@/lib/auth/admin";
 import { AdminAuthState } from "@/components/admin/admin-auth-state";
 
 export const metadata = {
-  title: "Admin - Orders | UOOTD",
+  title: "Admin - Orders",
 };
 
 export default async function AdminOrdersPage() {
@@ -33,3 +33,5 @@ export default async function AdminOrdersPage() {
     </div>
   );
 }
+
+

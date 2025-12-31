@@ -5,7 +5,7 @@ import { ProductsClient } from "@/components/admin/products-client";
 import { AdminAuthState } from "@/components/admin/admin-auth-state";
 
 export const metadata = {
-  title: "Admin - Products | UOOTD",
+  title: "Admin - Products",
 };
 
 export default async function AdminProductsPage() {
@@ -33,3 +33,5 @@ export default async function AdminProductsPage() {
     </div>
   );
 }
+
+

@@ -2,7 +2,8 @@ import { CheckoutSummary } from "@/components/checkout/checkout-summary";
 import { ShippingOptions } from "@/components/checkout/shipping-options";
 
 export const metadata = {
-  title: "Checkout - Shipping | UOOTD",
+  title: "Checkout - Shipping",
+  robots: { index: false, follow: false },
 };
 
 export default function CheckoutShippingPage() {
@@ -20,3 +21,5 @@ export default function CheckoutShippingPage() {
     </main>
   );
 }
+
+

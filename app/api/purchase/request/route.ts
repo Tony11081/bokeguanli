@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { isInvoiceMode } from "@/lib/utils/env";
 import { generateRequestNumber, safeJson } from "@/lib/utils/stripe";
 import { sendEmail } from "@/lib/email";
+import { buildRequestReceivedEmail } from "@/lib/email/templates";
+import { getSiteUrl } from "@/lib/utils/site";
 import {
   createApiContext,
   jsonError,
@@ -117,26 +119,26 @@ export async function POST(request: Request) {
       },
     });
 
-    const siteUrl =
-      process.env.NEXT_PUBLIC_SITE_URL ?? request.headers.get("origin") ?? "http://localhost:3000";
+    const siteUrl = getSiteUrl(request.headers.get("origin") ?? undefined);
     const trackUrl = `${siteUrl}/track-order?orderNumber=${order.orderNumber}&email=${encodeURIComponent(order.email)}`;
+    const emailItems = order.items.map((item) => ({
+      title: item.titleSnapshot ?? "Item",
+      qty: item.qty,
+      price: Number(item.price),
+      currency: item.currency,
+    }));
+    const emailTemplate = buildRequestReceivedEmail({
+      orderNumber: order.orderNumber,
+      email: order.email,
+      items: emailItems,
+      trackUrl,
+    });
 
     await sendEmail({
       to: body.email,
-      subject: "We received your request",
-      text: `Your request ${order.orderNumber} has been received. We will send a secure payment link shortly.\nTrack: ${trackUrl}`,
-      html: `
-        <p>Thank you. We have received your request.</p>
-        <p><strong>Reference:</strong> ${order.orderNumber}</p>
-        <p><strong>Email:</strong> ${order.email}</p>
-        <p><strong>Items:</strong></p>
-        <ul>
-          ${order.items
-            .map((item) => `<li>${item.qty} x ${item.titleSnapshot ?? ""} - ${item.currency} ${item.price}</li>`)
-            .join("")}
-        </ul>
-        <p><a href="${trackUrl}">Track your request</a></p>
-      `,
+      subject: emailTemplate.subject,
+      text: emailTemplate.text,
+      html: emailTemplate.html,
     });
 
     logApiSuccess(ctx, 200, {

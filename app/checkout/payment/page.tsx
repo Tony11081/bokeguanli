@@ -3,7 +3,8 @@ import { PaymentStep } from "@/components/checkout/payment-step";
 import { paymentMode } from "@/lib/utils/env";
 
 export const metadata = {
-  title: "Checkout - Payment | UOOTD",
+  title: "Checkout - Payment",
+  robots: { index: false, follow: false },
 };
 
 export default function CheckoutPaymentPage() {
@@ -21,3 +22,5 @@ export default function CheckoutPaymentPage() {
     </main>
   );
 }
+
+

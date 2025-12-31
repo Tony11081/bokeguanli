@@ -7,7 +7,8 @@ import { getAuthSession } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/utils/format";
 
 export const metadata = {
-  title: "Account | UOOTD",
+  title: "Account",
+  robots: { index: false, follow: false },
 };
 
 type AccountPageProps = {
@@ -110,3 +111,5 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
     </main>
   );
 }
+
+

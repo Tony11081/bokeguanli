@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getCategories, type CategoryWithChildren } from "@/lib/data/products";
 
 export const metadata = {
-  title: "Categories | UOOTD",
+  title: "Categories",
 };
 
 export const dynamic = "force-dynamic";
@@ -92,3 +92,5 @@ export default async function CategoriesPage() {
     </main>
   );
 }
+
+

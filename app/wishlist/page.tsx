@@ -6,7 +6,8 @@ import { getAuthSession } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/utils/format";
 
 export const metadata = {
-  title: "Wishlist | UOOTD",
+  title: "Wishlist",
+  robots: { index: false, follow: false },
 };
 
 export default async function WishlistPage() {
@@ -127,3 +128,5 @@ export default async function WishlistPage() {
     </main>
   );
 }
+
+

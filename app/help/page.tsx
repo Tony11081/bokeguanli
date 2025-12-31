@@ -26,11 +26,11 @@ const faqs = [
 ];
 
 export const metadata = {
-  title: "Help Center | UOOTD",
+  title: "Help Center",
 };
 
 export default function HelpPage() {
-  const supportEmail = process.env.SUPPORT_EMAIL ?? "support@uootd.com";
+  const supportEmail = process.env.SUPPORT_EMAIL ?? "support@moppetbrandname.shop";
 
   return (
     <main className="min-h-screen bg-background px-4 pb-20 pt-10 sm:px-6 md:px-8">

@@ -182,6 +182,25 @@ async function parseImportFile(file: File): Promise<CsvRow[]> {
   return parseCsv(text);
 }
 
+function previewRowsToCsvRows(previewRows: PreviewRow[]): CsvRow[] {
+  return previewRows.map((row) => ({
+    __row: String(row.row),
+    title_en: row.titleEn,
+    description_en: row.descriptionEn ?? "",
+    slug: row.slug,
+    category_slug: row.categorySlug ?? "",
+    category_name: row.categoryName ?? "",
+    tags: row.tags?.join("|") ?? "",
+    image_urls: row.imageUrls?.join("|") ?? "",
+    price: row.price !== null ? String(row.price) : "",
+    currency: row.currency ?? "USD",
+    inventory: String(row.inventory ?? 0),
+    is_new: row.isNew ? "true" : "false",
+    is_best_seller: row.isBestSeller ? "true" : "false",
+    is_active: row.isActive ? "true" : "false",
+  }));
+}
+
 async function ensureUniqueSlug(baseSlug: string) {
   let unique = baseSlug;
   let counter = 1;
@@ -228,33 +247,79 @@ export async function POST(request: Request) {
   const url = new URL(request.url);
   const aiMode = url.searchParams.get("mode") === "ai" || url.searchParams.get("ai") === "1";
   const previewMode = url.searchParams.get("preview") === "1" || url.searchParams.get("preview") === "true";
+  const usePreviewResults =
+    url.searchParams.get("usePreview") === "1" || url.searchParams.get("usePreview") === "true";
   const aiEnabled = process.env.AI_IMPORT_ENABLED !== "false";
   if (aiMode && !aiEnabled) {
     logApiWarning(ctx, 400, { reason: "ai_disabled" });
     return jsonError("AI import is disabled", 400, ctx, { code: "AI_DISABLED" });
   }
 
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    logApiWarning(ctx, 400, { reason: "invalid_form" });
-    return jsonError("Invalid form data", 400, ctx, { code: "INVALID_BODY" });
+  if (previewMode && usePreviewResults) {
+    logApiWarning(ctx, 400, { reason: "preview_usepreview_conflict" });
+    return jsonError("Preview mode cannot use preview results", 400, ctx, { code: "INVALID_MODE" });
   }
 
-  const file = form.get("file");
-  if (!(file instanceof File)) {
-    logApiWarning(ctx, 400, { reason: "missing_file" });
-    return jsonError("CSV/XLSX file is required", 400, ctx, { code: "VALIDATION_FAILED" });
+  const contentType = request.headers.get("content-type") ?? "";
+  let rows: CsvRow[] = [];
+  let previewPayload: PreviewRow[] | null = null;
+
+  if (usePreviewResults) {
+    if (contentType.includes("application/json")) {
+      let body: { previewRows?: PreviewRow[] } | null = null;
+      try {
+        body = (await request.json()) as { previewRows?: PreviewRow[] };
+      } catch {
+        logApiWarning(ctx, 400, { reason: "invalid_json" });
+        return jsonError("Invalid JSON body", 400, ctx, { code: "INVALID_BODY" });
+      }
+      previewPayload = Array.isArray(body?.previewRows) ? body?.previewRows ?? [] : [];
+    } else {
+      let form: FormData;
+      try {
+        form = await request.formData();
+      } catch {
+        logApiWarning(ctx, 400, { reason: "invalid_form" });
+        return jsonError("Invalid form data", 400, ctx, { code: "INVALID_BODY" });
+      }
+      const previewField = form.get("previewRows") ?? form.get("preview");
+      if (typeof previewField === "string") {
+        previewPayload = JSON.parse(previewField) as PreviewRow[];
+      } else if (previewField instanceof File) {
+        const text = await previewField.text();
+        previewPayload = JSON.parse(text) as PreviewRow[];
+      }
+    }
+
+    if (!previewPayload || previewPayload.length === 0) {
+      logApiWarning(ctx, 400, { reason: "missing_preview_payload" });
+      return jsonError("Preview results are required", 400, ctx, { code: "PREVIEW_REQUIRED" });
+    }
+
+    rows = previewRowsToCsvRows(previewPayload);
+  } else {
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      logApiWarning(ctx, 400, { reason: "invalid_form" });
+      return jsonError("Invalid form data", 400, ctx, { code: "INVALID_BODY" });
+    }
+
+    const file = form.get("file");
+    if (!(file instanceof File)) {
+      logApiWarning(ctx, 400, { reason: "missing_file" });
+      return jsonError("CSV/XLSX file is required", 400, ctx, { code: "VALIDATION_FAILED" });
+    }
+
+    rows = await parseImportFile(file);
+    if (!rows.length) {
+      logApiWarning(ctx, 400, { reason: "empty_file" });
+      return jsonError("Import file is empty", 400, ctx, { code: "VALIDATION_FAILED" });
+    }
   }
 
-  const rows = await parseImportFile(file);
-  if (!rows.length) {
-    logApiWarning(ctx, 400, { reason: "empty_file" });
-    return jsonError("Import file is empty", 400, ctx, { code: "VALIDATION_FAILED" });
-  }
-
-  if (aiMode && !process.env.OPENROUTER_API_KEY) {
+  if (aiMode && !usePreviewResults && !process.env.OPENROUTER_API_KEY) {
     logApiWarning(ctx, 400, { reason: "missing_openrouter_key" });
     return jsonError("OPENROUTER_API_KEY is required for AI import", 400, ctx, {
       code: "AI_CONFIG_MISSING",
@@ -269,7 +334,8 @@ export async function POST(request: Request) {
     });
   }
 
-  const categoryOptions: CategoryOption[] = aiMode
+  const aiModeEffective = aiMode && !usePreviewResults;
+  const categoryOptions: CategoryOption[] = aiModeEffective
     ? await prisma.category.findMany({ select: { slug: true, nameEn: true } })
     : [];
 
@@ -280,12 +346,12 @@ export async function POST(request: Request) {
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
     let normalizedRow = row;
-    if (aiMode) {
+    if (aiModeEffective) {
       try {
         normalizedRow = await normalizeRowWithAi(row, categoryOptions);
       } catch (error) {
         errors.push({
-          row: index + 2,
+          row: Number(row.__row ?? index + 2),
           title: row.title_en || row.title || row.name,
           slug: row.slug,
           message: error instanceof Error ? error.message : "AI normalization failed.",
@@ -303,7 +369,7 @@ export async function POST(request: Request) {
       normalizedRow.image_urls || normalizedRow.images || normalizedRow.image_url || normalizedRow.image,
     );
     const tags = splitList(normalizedRow.tags);
-    const rowNumber = index + 2;
+    const rowNumber = Number(normalizedRow.__row ?? index + 2);
 
     let errorMessage: string | undefined;
     if (!title || !priceValue) {
@@ -425,7 +491,13 @@ export async function POST(request: Request) {
     );
   }
 
-  logApiSuccess(ctx, 200, { created, errors: errors.length, aiMode, previewMode });
+  logApiSuccess(ctx, 200, {
+    created,
+    errors: errors.length,
+    aiMode,
+    previewMode,
+    usePreviewResults,
+  });
   return jsonOk(
     {
       created,

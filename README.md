@@ -74,6 +74,7 @@ Download templates at `/templates/products-template.csv` and `/templates/product
 - Enable AI assist by setting `OPENROUTER_API_KEY` and `AI_IMPORT_ENABLED=true`.
 - Default model is `anthropic/claude-sonnet-4.5` (override with `OPENROUTER_MODEL`).
 - In `/admin/products`, toggle "AI assist" before uploading CSV/Excel to translate Chinese, generate titles from images, and categorize.
+- Use "Preview AI" to review the normalized rows, then enable "Use preview results" to import without re-running AI.
 
 Uploads are saved to `/public/uploads` by default. For production, wire this to object storage (S3/R2) and update the upload endpoint.
 

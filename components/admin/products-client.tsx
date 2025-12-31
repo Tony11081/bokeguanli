@@ -66,6 +66,7 @@ export function ProductsClient() {
   const [previewing, setPreviewing] = useState(false);
   const [previewRows, setPreviewRows] = useState<PreviewRow[] | null>(null);
   const [previewErrors, setPreviewErrors] = useState<ImportError[]>([]);
+  const [usePreviewResults, setUsePreviewResults] = useState(false);
 
   const allSelected = useMemo(
     () => products.length > 0 && selected.length === products.length,
@@ -133,17 +134,34 @@ export function ProductsClient() {
     }
   };
 
-  const handleImport = async (file: File, useAi: boolean) => {
+  const handleImport = async (file: File | null, useAi: boolean, usePreview: boolean) => {
+    if (usePreview && !previewRows) {
+      toast.error("Preview results are required");
+      return;
+    }
     setImporting(true);
     setImportResult(null);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const endpoint = useAi ? "/api/admin/products/import?mode=ai" : "/api/admin/products/import";
-      const res = await fetch(endpoint, {
-        method: "POST",
-        body: formData,
-      });
+      let res: Response;
+      if (usePreview && previewRows) {
+        const endpoint = "/api/admin/products/import?mode=ai&usePreview=1";
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ previewRows }),
+        });
+      } else {
+        if (!file) {
+          throw new Error("Select a file to import");
+        }
+        const formData = new FormData();
+        formData.append("file", file);
+        const endpoint = useAi ? "/api/admin/products/import?mode=ai" : "/api/admin/products/import";
+        res = await fetch(endpoint, {
+          method: "POST",
+          body: formData,
+        });
+      }
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error?.message ?? "Import failed");
@@ -158,6 +176,7 @@ export function ProductsClient() {
       setSelectedFile(null);
       setPreviewRows(null);
       setPreviewErrors([]);
+      setUsePreviewResults(false);
       await loadProducts();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Import failed");
@@ -193,6 +212,7 @@ export function ProductsClient() {
       const errors = (json.data?.errors ?? json.errors ?? []) as ImportError[];
       setPreviewRows(rows);
       setPreviewErrors(errors);
+      setUsePreviewResults(true);
       toast.success("Preview ready");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Preview failed");
@@ -297,6 +317,7 @@ export function ProductsClient() {
                   setImportResult(null);
                   setPreviewRows(null);
                   setPreviewErrors([]);
+                  setUsePreviewResults(false);
                 }
               }}
             />
@@ -309,6 +330,7 @@ export function ProductsClient() {
                 setAiAssist(event.target.checked);
                 setPreviewRows(null);
                 setPreviewErrors([]);
+                setUsePreviewResults(false);
               }}
             />
             AI assist (translate, generate titles, categorize)
@@ -331,12 +353,24 @@ export function ProductsClient() {
             >
               Preview AI
             </Button>
+            {aiAssist && previewRows && (
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={usePreviewResults}
+                  onChange={(event) => setUsePreviewResults(event.target.checked)}
+                />
+                Use preview results (skip re-running AI)
+              </label>
+            )}
             <Button
               loading={importing}
-              disabled={!selectedFile || importing || previewing || (aiAssist && !previewRows)}
-              onClick={() => selectedFile && handleImport(selectedFile, aiAssist)}
+              disabled={
+                (!selectedFile && !(usePreviewResults && previewRows)) || importing || previewing
+              }
+              onClick={() => handleImport(selectedFile, aiAssist, usePreviewResults)}
             >
-              {aiAssist ? "Import (AI)" : "Import"}
+              {aiAssist ? (usePreviewResults ? "Import (preview)" : "Import (AI)") : "Import"}
             </Button>
           </div>
           {importResult && (
